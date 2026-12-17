@@ -4,7 +4,7 @@ description = "Qwen3-MoE decode on candle with the routed experts served from ho
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/AbdHajjar/hotset"
+repository = "https://github.com/Hajjar-Software/hotset"
 publish = false
 
 [dependencies]

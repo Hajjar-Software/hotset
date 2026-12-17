@@ -2,7 +2,7 @@
 
 Records routing traces from llama.cpp.
 
-This crate is one part of [hotset](https://github.com/AbdHajjar/hotset),
+This crate is one part of [hotset](https://github.com/Hajjar-Software/hotset),
 profile-guided expert placement for Mixture-of-Experts inference on
 machines that cannot hold the whole model. To use hotset, install the
 [`hotset`](https://crates.io/crates/hotset) command-line tool or the
@@ -14,7 +14,7 @@ it builds llama.cpp from source and needs CMake, a C++ compiler and
 libclang.
 
 - API reference: <https://docs.rs/hotset-capture>
-- Documentation: <https://abdhajjar.github.io/hotset/>
+- Documentation: <https://hajjar-software.github.io/hotset/>
 
 ## License
 

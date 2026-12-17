@@ -5,7 +5,7 @@ Continuous integration builds and tests hotset on Linux and Windows
 
 ## Command-line tool
 
-Every [release](https://github.com/AbdHajjar/hotset/releases) attaches
+Every [release](https://github.com/Hajjar-Software/hotset/releases) attaches
 prebuilt `hotset` binaries for Linux (x86-64 and ARM64, statically
 linked), macOS (ARM64 and x86-64) and Windows (x86-64). Download the
 archive for your platform and put `hotset` on your `PATH`, or let
@@ -52,7 +52,7 @@ They build with CMake against a llama.cpp checkout (tested at b12992,
 commit `a274a39`) and the hotset C library:
 
 ```sh
-git clone https://github.com/AbdHajjar/hotset
+git clone https://github.com/Hajjar-Software/hotset
 cd hotset
 cargo build --release -p hotset-capi
 cmake -S integrations/llama.cpp -B build -DLLAMA_CPP_DIR=/path/to/llama.cpp \
@@ -75,7 +75,7 @@ cmake --build build --config Release --target hotset-generate hotset-speculate
 ## From source
 
 ```sh
-git clone https://github.com/AbdHajjar/hotset
+git clone https://github.com/Hajjar-Software/hotset
 cd hotset
 cargo build --release
 cargo test --workspace

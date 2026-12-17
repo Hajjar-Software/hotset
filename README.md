@@ -1,9 +1,9 @@
 # hotset
 
-[![CI](https://github.com/AbdHajjar/hotset/actions/workflows/ci.yml/badge.svg)](https://github.com/AbdHajjar/hotset/actions/workflows/ci.yml)
+[![CI](https://github.com/Hajjar-Software/hotset/actions/workflows/ci.yml/badge.svg)](https://github.com/Hajjar-Software/hotset/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/hotset.svg)](https://crates.io/crates/hotset)
 [![PyPI](https://img.shields.io/pypi/v/hotset.svg)](https://pypi.org/project/hotset/)
-[![docs](https://img.shields.io/badge/docs-book-blue.svg)](https://abdhajjar.github.io/hotset/)
+[![docs](https://img.shields.io/badge/docs-book-blue.svg)](https://hajjar-software.github.io/hotset/)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 Profile-guided expert placement for Mixture-of-Experts inference on machines
@@ -16,11 +16,11 @@ within a fixed byte budget. A runtime then serves the rest from an expert
 pack on the SSD, inside llama.cpp, without changing what the model
 computes.
 
-**[Documentation](https://abdhajjar.github.io/hotset/)** ·
-[Quick start](https://abdhajjar.github.io/hotset/quickstart.html) ·
-[Benchmarks](https://abdhajjar.github.io/hotset/benchmarks.html) ·
-[Python](https://abdhajjar.github.io/hotset/python.html) ·
-[C API](https://abdhajjar.github.io/hotset/c-api.html)
+**[Documentation](https://hajjar-software.github.io/hotset/)** ·
+[Quick start](https://hajjar-software.github.io/hotset/quickstart.html) ·
+[Benchmarks](https://hajjar-software.github.io/hotset/benchmarks.html) ·
+[Python](https://hajjar-software.github.io/hotset/python.html) ·
+[C API](https://hajjar-software.github.io/hotset/c-api.html)
 
 ## Results
 
@@ -28,7 +28,7 @@ Decode speed under a container memory limit on a 16-core desktop with a
 consumer NVMe SSD, in a Linux container under Docker (cgroup v2, page cache
 counted against the limit), llama.cpp `d8123504`, hotset development
 builds from before 0.1.0 (details in
-[Benchmarks](https://abdhajjar.github.io/hotset/benchmarks.html)),
+[Benchmarks](https://hajjar-software.github.io/hotset/benchmarks.html)),
 `hotset-generate -t 16 -n 128`, 128 greedy tokens, the page cache dropped
 before each run. Ranges are over repeated runs. Every run produced the same
 tokens as stock llama.cpp without a limit.
@@ -52,7 +52,7 @@ Q4_K_M (28.4 GB) at 0.68–0.72 tok/s under 16 GB (stock 0.17).
 When the whole model fits in RAM, stock llama.cpp is faster (8.31 against
 4.84–5.27 tok/s for Qwen natively on Windows without a limit), and hotset
 only saves memory: 6.69 GB peak working set against 12.27 GB. Setup,
-commands, versions and all measurements: [Benchmarks](https://abdhajjar.github.io/hotset/benchmarks.html).
+commands, versions and all measurements: [Benchmarks](https://hajjar-software.github.io/hotset/benchmarks.html).
 
 ## Install
 
@@ -64,8 +64,8 @@ pip install hotset                       # simulator and planner from Python
 
 Recording traces needs the `capture` feature, which builds llama.cpp from
 source; running a plan needs `hotset-generate` or `hotset-speculate`, built from
-[`integrations/llama.cpp`](https://github.com/AbdHajjar/hotset/tree/main/integrations/llama.cpp).
-See [Installation](https://abdhajjar.github.io/hotset/installation.html).
+[`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp).
+See [Installation](https://hajjar-software.github.io/hotset/installation.html).
 
 ## Quick start
 
@@ -97,7 +97,7 @@ model.gguf --trace own.hst --dir /mnt/nvme/hotset`, which sizes the budget
 from the memory available and prints a `hotset-speculate` command that
 drafts tokens from n-grams of the context (and from the model's MTP block
 when it has one). The [quick
-start](https://abdhajjar.github.io/hotset/quickstart.html) explains each
+start](https://hajjar-software.github.io/hotset/quickstart.html) explains each
 step and how to choose a budget.
 
 ## How it works
@@ -122,7 +122,7 @@ step and how to choose a budget.
   it from the eval callback without patching llama.cpp, and can read the
   next block's predicted experts ahead.
 
-[How it works](https://abdhajjar.github.io/hotset/how-it-works.html) has the
+[How it works](https://hajjar-software.github.io/hotset/how-it-works.html) has the
 details.
 
 ## What it is not
@@ -137,20 +137,20 @@ details.
 
 | path | contents |
 |---|---|
-| [`cli`](https://github.com/AbdHajjar/hotset/tree/main/cli) | the `hotset` command-line tool |
-| [`crates/model`](https://github.com/AbdHajjar/hotset/tree/main/crates/model) | GGUF reader and expert layout |
-| [`crates/trace`](https://github.com/AbdHajjar/hotset/tree/main/crates/trace) | `.hst` traces, import, analysis |
-| [`crates/capture`](https://github.com/AbdHajjar/hotset/tree/main/crates/capture) | trace capture through llama.cpp |
-| [`crates/hw`](https://github.com/AbdHajjar/hotset/tree/main/crates/hw) | hardware profiles, probing, direct-read backends |
-| [`crates/sim`](https://github.com/AbdHajjar/hotset/tree/main/crates/sim) | cache simulation and speed prediction |
-| [`crates/plan`](https://github.com/AbdHajjar/hotset/tree/main/crates/plan) | planners, evolution, export |
-| [`crates/pack`](https://github.com/AbdHajjar/hotset/tree/main/crates/pack) | expert pack writer and verifier |
-| [`crates/runtime`](https://github.com/AbdHajjar/hotset/tree/main/crates/runtime) | slots, reads, read-ahead |
-| [`crates/capi`](https://github.com/AbdHajjar/hotset/tree/main/crates/capi) | C API |
-| [`integrations/llama.cpp`](https://github.com/AbdHajjar/hotset/tree/main/integrations/llama.cpp) | llama.cpp glue and `hotset-generate` |
-| [`bindings/python`](https://github.com/AbdHajjar/hotset/tree/main/bindings/python) | Python package |
-| [`examples/candle`](https://github.com/AbdHajjar/hotset/tree/main/examples/candle) | the runtime in a candle-based Qwen3-MoE decoder |
-| [`book`](https://github.com/AbdHajjar/hotset/tree/main/book) | the documentation site |
+| [`cli`](https://github.com/Hajjar-Software/hotset/tree/main/cli) | the `hotset` command-line tool |
+| [`crates/model`](https://github.com/Hajjar-Software/hotset/tree/main/crates/model) | GGUF reader and expert layout |
+| [`crates/trace`](https://github.com/Hajjar-Software/hotset/tree/main/crates/trace) | `.hst` traces, import, analysis |
+| [`crates/capture`](https://github.com/Hajjar-Software/hotset/tree/main/crates/capture) | trace capture through llama.cpp |
+| [`crates/hw`](https://github.com/Hajjar-Software/hotset/tree/main/crates/hw) | hardware profiles, probing, direct-read backends |
+| [`crates/sim`](https://github.com/Hajjar-Software/hotset/tree/main/crates/sim) | cache simulation and speed prediction |
+| [`crates/plan`](https://github.com/Hajjar-Software/hotset/tree/main/crates/plan) | planners, evolution, export |
+| [`crates/pack`](https://github.com/Hajjar-Software/hotset/tree/main/crates/pack) | expert pack writer and verifier |
+| [`crates/runtime`](https://github.com/Hajjar-Software/hotset/tree/main/crates/runtime) | slots, reads, read-ahead |
+| [`crates/capi`](https://github.com/Hajjar-Software/hotset/tree/main/crates/capi) | C API |
+| [`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp) | llama.cpp glue and `hotset-generate` |
+| [`bindings/python`](https://github.com/Hajjar-Software/hotset/tree/main/bindings/python) | Python package |
+| [`examples/candle`](https://github.com/Hajjar-Software/hotset/tree/main/examples/candle) | the runtime in a candle-based Qwen3-MoE decoder |
+| [`book`](https://github.com/Hajjar-Software/hotset/tree/main/book) | the documentation site |
 
 ## Status
 
@@ -159,7 +159,7 @@ models, gpt-oss-20b, Qwen3-30B-A3B, Qwen4-35B-A3B, DeepSeek-V2-Lite,
 OLMoE-1B-7B and Mixtral 8x7B, on one machine. Formats and APIs may
 still change before 1.0. The llama.cpp integration is experimental; its GPU
 path is CUDA only and was slower than the CPU path on the GPU measured.
-See [Limitations](https://abdhajjar.github.io/hotset/faq.html).
+See [Limitations](https://hajjar-software.github.io/hotset/faq.html).
 
 ## Building from source
 
@@ -169,7 +169,7 @@ cargo test --workspace
 ```
 
 The toolchain is pinned in `rust-toolchain.toml`; the minimum supported
-Rust version is 1.87. [CONTRIBUTING.md](https://github.com/AbdHajjar/hotset/blob/main/CONTRIBUTING.md)
+Rust version is 1.87. [CONTRIBUTING.md](https://github.com/Hajjar-Software/hotset/blob/main/CONTRIBUTING.md)
 covers the checks every change passes.
 
 ## Prior art
@@ -227,8 +227,8 @@ Papers:
 ## License
 
 Licensed under either of
-[Apache License, Version 2.0](https://github.com/AbdHajjar/hotset/blob/main/LICENSE-APACHE)
-or [MIT license](https://github.com/AbdHajjar/hotset/blob/main/LICENSE-MIT)
+[Apache License, Version 2.0](https://github.com/Hajjar-Software/hotset/blob/main/LICENSE-APACHE)
+or [MIT license](https://github.com/Hajjar-Software/hotset/blob/main/LICENSE-MIT)
 at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally

@@ -35,7 +35,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           for crate in hotset-model hotset-trace hotset-capture hotset-hw hotset-pack \
               hotset-sim hotset-plan hotset-runtime hotset hotset-capi; do
-            if curl -sf -A "hotset-release (github.com/AbdHajjar/hotset)" \
+            if curl -sf -A "hotset-release (github.com/Hajjar-Software/hotset)" \
                 "https://crates.io/api/v1/crates/$crate/$version" > /dev/null; then
               echo "$crate $version is already published"
               continue

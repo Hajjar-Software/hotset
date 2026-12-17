@@ -1,6 +1,6 @@
 # hotset for Python
 
-Python bindings to [hotset](https://github.com/AbdHajjar/hotset)'s simulator
+Python bindings to [hotset](https://github.com/Hajjar-Software/hotset)'s simulator
 and planner: replay a routing trace against cache policies, plan which
 Mixture-of-Experts experts stay in fast memory for a byte budget, and evolve
 a plan into a per-layer cache.
@@ -27,6 +27,6 @@ Traces (`.hst`), hardware profiles (`hw.toml`) and plans are the files the
 function returns plain dictionaries and lists and raises `hotset.HotsetError`
 with the file and the cause when an input is wrong.
 
-Documentation: <https://abdhajjar.github.io/hotset/>
+Documentation: <https://hajjar-software.github.io/hotset/>
 
 Licensed under either of Apache License 2.0 or MIT, at your option.

@@ -6,6 +6,6 @@ language = "en"
 src = "src"
 
 [output.html]
-git-repository-url = "https://github.com/AbdHajjar/hotset"
-edit-url-template = "https://github.com/AbdHajjar/hotset/edit/main/book/{path}"
+git-repository-url = "https://github.com/Hajjar-Software/hotset"
+edit-url-template = "https://github.com/Hajjar-Software/hotset/edit/main/book/{path}"
 site-url = "/hotset/"

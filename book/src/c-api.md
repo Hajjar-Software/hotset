@@ -2,7 +2,7 @@
 
 Engines embed the runtime through a C ABI. The `hotset-capi` crate builds
 it as a shared library, and
-[`crates/capi/include/hotset.h`](https://github.com/AbdHajjar/hotset/blob/main/crates/capi/include/hotset.h)
+[`crates/capi/include/hotset.h`](https://github.com/Hajjar-Software/hotset/blob/main/crates/capi/include/hotset.h)
 declares it.
 
 ```sh
@@ -90,7 +90,7 @@ returns `NULL` or `-1` and sets the thread's last error.
 
 ## llama.cpp integration
 
-[`integrations/llama.cpp`](https://github.com/AbdHajjar/hotset/tree/main/integrations/llama.cpp)
+[`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp)
 uses the C API from llama.cpp's eval callback, without patching llama.cpp.
 At each `ffn_moe_topk-N` node it routes the ids through hotset; each expert
 matmul of block N then reads a slot-id tensor, and the stacked weight
@@ -130,5 +130,5 @@ older checkouts, such as `d8123504`, pass `-DHOTSET_SPECULATE=OFF`.
 
 Rust engines can use the
 [`hotset-runtime`](https://docs.rs/hotset-runtime) crate directly;
-[`examples/candle`](https://github.com/AbdHajjar/hotset/tree/main/examples/candle)
+[`examples/candle`](https://github.com/Hajjar-Software/hotset/tree/main/examples/candle)
 shows how.

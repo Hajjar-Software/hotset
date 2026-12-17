@@ -25,10 +25,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://abdhajjar.github.io/hotset/"
-Documentation = "https://abdhajjar.github.io/hotset/python.html"
-Repository = "https://github.com/AbdHajjar/hotset"
-Changelog = "https://github.com/AbdHajjar/hotset/blob/main/CHANGELOG.md"
+Homepage = "https://hajjar-software.github.io/hotset/"
+Documentation = "https://hajjar-software.github.io/hotset/python.html"
+Repository = "https://github.com/Hajjar-Software/hotset"
+Changelog = "https://github.com/Hajjar-Software/hotset/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 features = ["pyo3/extension-module"]
