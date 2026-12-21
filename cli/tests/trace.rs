@@ -475,7 +475,7 @@ fn auto_plans_and_packs_into_one_directory_and_reuses_the_profile() {
             .lines()
             .last()
             .unwrap()
-            .ends_with("--temp 0 --spec-type ngram-mod"),
+            .ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
         "{report}"
     );
     // Memory short of the model leaves the experts what dense weights,

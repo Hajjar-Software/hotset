@@ -110,7 +110,11 @@ Every other option is llama.cpp's (`--help`). `--pack`, `--plan` and
 `--hw` mean the same as for `hotset-generate`, and the prompt goes through
 the model's chat template in both tools. With `--pack`, `-c` is required
 (llama.cpp's default would be the model's training context), and the
-expert weights stay in host memory even when layers run on a GPU.
+expert weights stay in host memory even when layers run on a GPU. With a
+GPU build, llama.cpp's `--fit` puts as many dense layers on the GPU as
+its free memory holds, with or without `--pack`; `--fit-target` sets the
+memory it leaves free (1024 MiB by default, 256 in the command `hotset
+auto` prints) and `-ngl` sets the layer count yourself.
 `--tokens-out` can hold a few accepted draft tokens past `-n`; compare
 runs over their common prefix.
 

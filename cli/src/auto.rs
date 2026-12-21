@@ -140,7 +140,9 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
 /// The command that runs `args.model` without hotset's options. It drafts
 /// with n-grams of the context, and with the MTP blocks when `mtp`: decode
 /// is bound by memory bandwidth, and verifying a draft reads the weights
-/// once for several tokens.
+/// once for several tokens. llama.cpp's `--fit` puts the dense layers on a
+/// GPU, if there is one; its default margin of 1 GiB left a 4 GiB GPU 15 of
+/// 41 layers short, at half the speed of all of them.
 fn command(args: &Args<'_>, mtp: bool) -> String {
     let (model, context, threads) = (args.model.display(), args.context, crate::ggml_threads());
     let drafts = if mtp {
@@ -150,7 +152,7 @@ fn command(args: &Args<'_>, mtp: bool) -> String {
     };
     format!(
         "hotset-speculate -m {model} -c {context} -t {threads} -p \"Your prompt\" \
-         --temp 0 --spec-type {drafts}"
+         --temp 0 --fit-target 256 --spec-type {drafts}"
     )
 }
 
@@ -212,10 +214,15 @@ mod tests {
             "{line}"
         );
         assert!(
-            line.ends_with("--temp 0 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1"),
+            line.ends_with(
+                "--temp 0 --fit-target 256 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1"
+            ),
             "{line}"
         );
         let plain = command(&args, false);
-        assert!(plain.ends_with("--temp 0 --spec-type ngram-mod"), "{plain}");
+        assert!(
+            plain.ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
+            "{plain}"
+        );
     }
 }

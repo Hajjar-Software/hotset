@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `hotset-speculate --pack` fits the dense layers to the GPU's free memory
   with llama.cpp's `--fit`, as it does without `--pack`, instead of
   putting every layer on the GPU; the expert weights stay in host memory.
+- The command that `hotset auto` prints now passes `--fit-target 256`: the
+  default margin of 1 GiB left 15 of 41 layers of Qwen4-35B-A3B off a
+  4 GiB GPU.
 
 ### Fixed
 
