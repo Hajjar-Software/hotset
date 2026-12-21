@@ -43,9 +43,10 @@ enum Command {
         #[arg(long)]
         dir: PathBuf,
         /// Expert budget, e.g. `4G`. By default none if the model fits in
-        /// `--memory` beside the KV cache of `--context` tokens with 1 GiB to
-        /// spare (it runs as fast without a plan), else `--memory` less the
-        /// dense weights with any MTP blocks, staging, that KV cache and 1 GiB.
+        /// `--memory` beside the KV cache of `--context` tokens, the
+        /// recurrent states of hybrid models and 1 GiB to spare (it runs as
+        /// fast without a plan), else `--memory` less the dense weights with
+        /// any MTP blocks, staging, that cache, those states and 1 GiB.
         #[arg(long, value_parser = sim::parse_bytes)]
         budget: Option<u64>,
         /// Memory the model will run in, e.g. a container limit of `6G`;

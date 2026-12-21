@@ -12,7 +12,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   web chat, parallel requests, drafts) on a plan, built with
   `-DHOTSET_SERVER=ON`. `hotset auto` prints its command on a `serve:`
   line, with the server's prompt cache (`--cache-ram`) limited to the
-  memory the plan leaves free.
+  memory the plan leaves free. For hybrid models such as Qwen4 it serves
+  one slot with 4 context checkpoints (`-np 1 --ctx-checkpoints 4`)
+  instead of llama-server's 4 slots of 32, up to 8 GiB outside the budget,
+  and reserves memory for them.
 - `ModelLayout::state_bytes`: the recurrent state one sequence keeps in
   the recurrent blocks of a hybrid model. Code that builds a
   `ModelLayout` with a struct literal must set it, so the next release is

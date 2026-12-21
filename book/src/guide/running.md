@@ -173,6 +173,16 @@ the printed command passes what the plan leaves free, 0 when it plans
 experts. A failed expert read ends the server with the error, as it ends
 a `hotset-speculate` run, instead of answering with unread experts.
 
+Hybrid models such as Qwen4 keep a fixed recurrent state per slot, which
+the server cannot roll back to an earlier token. It therefore stores
+context checkpoints of that state, 32 per slot by default and 63 to
+67 MiB each for Qwen4-35B-A3B (more when drafting with its MTP block),
+again outside the budget. For these models
+the printed command passes `-np 1 --ctx-checkpoints 4`, and `hotset auto`
+reserves the live state, one more for drafting and the 4 checkpoints. A
+coding tool's next prompt usually differs from the last one only near its
+end, so it resumes from the newest checkpoint before the difference.
+
 Clients choose sampling per request. For Qwen4 models, pass
 `"chat_template_kwargs": {"enable_thinking": false}` to answer without a
 thinking block first:

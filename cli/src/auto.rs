@@ -35,6 +35,7 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     if mtp {
         println!("model has MTP blocks; keeping them resident to draft with");
     }
+    let recurrent = layout.state_bytes.is_some();
     let dense = layout.resident_bytes(mtp);
     let budget = match args.budget {
         Some(b) => b,
@@ -53,7 +54,7 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
             // staging: all-expert plans measured slower than stock llama.cpp
             // near the limit. The whole model takes the place of the dense
             // weights: without a plan every expert stays mapped.
-            let needed = reserve(0, model, kv);
+            let needed = reserve(0, model, kv.saturating_add(server_states(&layout)));
             if needed <= usable {
                 println!(
                     "{} of weights fit in {} of usable memory; no plan needed",
@@ -61,7 +62,10 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
                     bytes(usable)
                 );
                 println!("run: {}", run_command(args, mtp));
-                println!("serve: {}", serve_command(args, mtp, usable - needed));
+                println!(
+                    "serve: {}",
+                    serve_command(args, mtp, recurrent, usable - needed)
+                );
                 return Ok(());
             }
             budget(
@@ -137,7 +141,10 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     );
     println!("run: {} {placement}", run_command(args, mtp));
     // The budget took what memory there was.
-    println!("serve: {} {placement}", serve_command(args, mtp, 0));
+    println!(
+        "serve: {} {placement}",
+        serve_command(args, mtp, recurrent, 0)
+    );
     Ok(())
 }
 
@@ -151,12 +158,25 @@ fn run_command(args: &Args<'_>, mtp: bool) -> String {
     )
 }
 
+/// Context checkpoints the printed server keeps of a model with recurrent
+/// state, which it cannot roll back: a prompt that differs from the last
+/// one near its end, as a coding tool's next turn does, resumes from the
+/// newest checkpoint before the difference. llama-server keeps 32 per slot
+/// in 4 slots by default, up to 8 GiB for Qwen4-35B-A3B outside any budget.
+const CHECKPOINTS: u64 = 4;
+
 /// The `hotset-server` command that serves `args.model`, without hotset's
 /// options; its prompt cache defaults to 8 GiB of RAM outside any budget,
-/// so it gets the `cache` spare bytes.
-fn serve_command(args: &Args<'_>, mtp: bool, cache: u64) -> String {
+/// so it gets the `cache` spare bytes. A model with `recurrent` state gets
+/// one slot with [`CHECKPOINTS`] checkpoints.
+fn serve_command(args: &Args<'_>, mtp: bool, recurrent: bool, cache: u64) -> String {
+    let slots = if recurrent {
+        format!(" -np 1 --ctx-checkpoints {CHECKPOINTS}")
+    } else {
+        String::new()
+    };
     format!(
-        "hotset-server {} {} --cache-ram {}",
+        "hotset-server {}{slots} {} --cache-ram {}",
         model_options(args),
         draft_options(mtp),
         cache >> 20
@@ -185,9 +205,19 @@ fn draft_options(mtp: bool) -> &'static str {
     }
 }
 
+/// Bytes of the recurrent states the printed server keeps: one live, one
+/// for drafting and its [`CHECKPOINTS`].
+fn server_states(layout: &ModelLayout) -> u64 {
+    layout
+        .state_bytes
+        .unwrap_or(0)
+        .saturating_mul(CHECKPOINTS + 2)
+}
+
 /// The largest expert budget that leaves `dense` bytes of resident weights,
-/// the runtime's staging, `kv` bytes of KV cache for `context` tokens and
-/// [`hotset_runtime::ENGINE_HEADROOM`] of `usable` bytes.
+/// the runtime's staging, `kv` bytes of KV cache for `context` tokens, the
+/// server's recurrent states and [`hotset_runtime::ENGINE_HEADROOM`] of
+/// `usable` bytes.
 fn budget(
     layout: &ModelLayout,
     dense: u64,
@@ -197,10 +227,16 @@ fn budget(
     given: bool,
 ) -> anyhow::Result<u64> {
     let staging = staging_bytes(layout);
-    let spare = usable.saturating_sub(reserve(staging, dense, kv));
+    let states = server_states(layout);
+    let spare = usable.saturating_sub(reserve(staging, dense, kv.saturating_add(states)));
     if spare == 0 {
+        let states = if states > 0 {
+            format!(" and {} of recurrent states", bytes(states))
+        } else {
+            String::new()
+        };
         bail!(
-            "{} of memory leaves nothing for experts beside {} of dense weights, {} of staging and {} of KV cache for {context} tokens; pass {}",
+            "{} of memory leaves nothing for experts beside {} of dense weights, {} of staging and {} of KV cache for {context} tokens{states}; pass {}",
             bytes(usable),
             bytes(dense),
             bytes(staging),
@@ -262,7 +298,7 @@ mod tests {
     #[test]
     fn serve_command_drafts_with_ngrams_and_gives_the_cache_whole_mib() {
         let args = model_args();
-        let serve = serve_command(&args, false, 3 << 20);
+        let serve = serve_command(&args, false, false, 3 << 20);
         assert_eq!(
             serve,
             format!(
@@ -270,5 +306,15 @@ mod tests {
                 crate::ggml_threads()
             )
         );
+    }
+
+    #[test]
+    fn serve_command_bounds_the_checkpoints_of_recurrent_models_to_one_slot() {
+        let serve = serve_command(&model_args(), true, true, 0);
+        assert!(
+            serve.contains(" -np 1 --ctx-checkpoints 4 --fit-target 256 "),
+            "{serve}"
+        );
+        assert!(serve.ends_with(" --cache-ram 0"), "{serve}");
     }
 }

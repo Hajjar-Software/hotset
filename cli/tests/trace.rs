@@ -38,7 +38,8 @@ fn fixture(test: &str) -> (PathBuf, PathBuf, Trace) {
     fixture_mtp(test, 0)
 }
 
-/// [`fixture`] with `mtp` trailing multi-token prediction blocks.
+/// [`fixture`] with `mtp` trailing multi-token prediction blocks; with any,
+/// the model is hybrid like Qwen4, with recurrent blocks of a fixed state.
 fn fixture_mtp(test: &str, mtp: u32) -> (PathBuf, PathBuf, Trace) {
     let dir = std::env::temp_dir().join(format!("hotset-cli-{}-{test}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -52,6 +53,14 @@ fn fixture_mtp(test: &str, mtp: u32) -> (PathBuf, PathBuf, Trace) {
     .gguf()
     .kv("qwen3moe.attention.head_count", 4u32)
     .kv("qwen3moe.nextn_predict_layers", mtp);
+    let gguf = if mtp > 0 {
+        gguf.kv("qwen3moe.full_attention_interval", 2u32)
+            .kv("qwen3moe.ssm.conv_kernel", 4u32)
+            .kv("qwen3moe.ssm.inner_size", 64u32)
+            .kv("qwen3moe.ssm.state_size", 16u32)
+    } else {
+        gguf
+    };
     gguf.write(&model_path).unwrap();
     let model = ModelLayout::open(&model_path).unwrap();
 
@@ -602,9 +611,10 @@ cores = 1
     let layout = ModelLayout::open(&model).unwrap();
     assert_eq!(layout.mtp_blocks, [3]);
     assert!(layout.mtp_bytes > 0);
-    // Memory that leaves half the experts once the MTP block is resident.
+    // Memory that leaves half the experts once the MTP block is resident and
+    // the server's live, drafting and 4 checkpointed recurrent states are.
     let staging = hotset_runtime::staging_bytes(&layout);
-    let kv = layout.kv_bytes(4096);
+    let kv = layout.kv_bytes(4096) + 6 * layout.state_bytes.unwrap();
     let spare = (layout.expert_bytes() - staging) / 2;
     let memory = ((1 << 30) + layout.resident_bytes(true) + staging + kv + spare).to_string();
     let trace = dir.join("trace.hst");
@@ -625,6 +635,11 @@ cores = 1
     let run = line(&report, "run: ");
     assert!(
         run.contains(" --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1 --pack "),
+        "{report}"
+    );
+    let serve = line(&report, "serve: ");
+    assert!(
+        serve.contains(" -np 1 --ctx-checkpoints 4 --fit-target 256 "),
         "{report}"
     );
     let plan = run.split(" --plan ").nth(1).unwrap();
