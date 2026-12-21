@@ -55,6 +55,13 @@ template <size_t N> int node_block(const char * name, const char (&prefix)[N]) {
     return block;
 }
 
+// Whether `t` is the copy ggml's scheduler gives a node on another backend: `<backend>#<name>#<n>`.
+bool is_copy_of(const ggml_tensor * t, const ggml_tensor * of) {
+    const char * hash = std::strchr(t->name, '#');
+    const size_t n    = std::strlen(of->name);
+    return hash != nullptr && std::strncmp(hash + 1, of->name, n) == 0 && hash[1 + n] == '#';
+}
+
 bool in_host(const ggml_tensor * t) {
     return t->buffer != nullptr && ggml_backend_buffer_is_host(t->buffer);
 }
@@ -444,7 +451,9 @@ struct hotset_llama {
             return fail(std::string(w->name) + " is multiplied before its block was routed");
         }
         // Slots stand for the routed ids only; other ids would pick wrong experts.
-        if (t->src[2] != blocks[block].topk && t->src[2] != &blocks[block].slot_ids) {
+        // With the router on a GPU and the experts in host memory, the ids arrive as the scheduler's copy.
+        if (t->src[2] != blocks[block].topk && t->src[2] != &blocks[block].slot_ids &&
+            !is_copy_of(t->src[2], blocks[block].topk)) {
             return fail(std::string(t->name) + " does not multiply by the ids of ffn_moe_topk-" +
                         std::to_string(block));
         }

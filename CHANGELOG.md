@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With a layer's router on a GPU, the glue refused the expert matmul,
+  which gets the scheduler's copy of the routed ids, and
+  `hotset-speculate --pack` on a CUDA build stopped at the first layer on
+  the GPU.
 - `hotset-speculate` drafted a full n-gram draft once the `-n` or context
   budget was spent, which ran past `-n` and aborted with a full context.
   It now drafts nothing then and stops with a warning when the context is
