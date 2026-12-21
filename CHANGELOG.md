@@ -6,12 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `hotset-speculate --pack` fits the dense layers to the GPU's free memory
+  with llama.cpp's `--fit`, as it does without `--pack`, instead of
+  putting every layer on the GPU; the expert weights stay in host memory.
+
 ### Fixed
 
 - With a layer's router on a GPU, the glue refused the expert matmul,
   which gets the scheduler's copy of the routed ids, and
   `hotset-speculate --pack` on a CUDA build stopped at the first layer on
   the GPU.
+- `hotset-speculate --pack` on a GPU build crashed on prompts of 32 tokens
+  or more: llama.cpp's op offload copied whole expert tensors to the GPU
+  after the glue had pointed them at the smaller slots. Op offload is now
+  off with `--pack`.
 - `hotset-speculate` drafted a full n-gram draft once the `-n` or context
   budget was spent, which ran past `-n` and aborted with a full context.
   It now drafts nothing then and stops with a warning when the context is

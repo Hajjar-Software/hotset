@@ -127,6 +127,18 @@ int main(int argc, char ** argv) {
         // a warmup pass would read every expert; repacked copies would bypass the slots
         params.warmup = false;
         params.no_extra_bufts = true;
+        // op offload copies a whole expert tensor to the GPU, sized before the eval callback
+        // points it at the smaller slots, so a prompt of 32+ tokens read past their end
+        params.no_op_offload = true;
+        // --fit gives up on a model with tensor overrides, so fit the dense weights to the GPUs first:
+        // it writes its overrides into params.tensor_buft_overrides and returns the layer count.
+        if (params.fit_params) {
+            auto mparams = common_model_params_to_llama(params);
+            auto cparams = common_context_params_to_llama(params);
+            common_fit_apply(params, mparams, cparams);
+            params.n_gpu_layers = mparams.n_gpu_layers;
+            params.fit_params = false;
+        }
         // the slots are host memory, so the expert weights they replace must stay in host memory too
         params.tensor_buft_overrides.insert(params.tensor_buft_overrides.begin(), llm_ffn_exps_cpu_override());
     }
