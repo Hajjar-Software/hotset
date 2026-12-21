@@ -135,6 +135,41 @@ fn kv_cache_bytes_follow_the_attention_metadata() {
 }
 
 #[test]
+fn recurrent_state_bytes_follow_the_ssm_metadata_of_hybrid_models() {
+    let state = |gguf: Gguf| read(&gguf).unwrap().state_bytes;
+    let ssm = Moe::default()
+        .gguf()
+        .kv("qwen3moe.ssm.conv_kernel", 4u32)
+        .kv("qwen3moe.ssm.inner_size", 64u32)
+        .kv("qwen3moe.ssm.state_size", 16u32)
+        .kv("qwen3moe.ssm.group_count", 2u32);
+    // Without recurrent blocks the SSM sizes do not apply.
+    assert_eq!(state(ssm.clone()), None);
+    // Of two blocks, block 0 is recurrent: f32 conv state of 3 columns of
+    // 64 + 2 * 2 * 16 channels and an SSM state of 16 * 64.
+    let hybrid = ssm.kv("qwen3moe.full_attention_interval", 2u32);
+    assert_eq!(state(hybrid.clone()), Some(4 * (3 * 128 + 16 * 64)));
+    // MTP blocks attend: of three model blocks and one MTP block, blocks 0
+    // and 1 are recurrent.
+    let mtp = Moe {
+        blocks: 4,
+        ..Moe::default()
+    }
+    .gguf()
+    .kv("qwen3moe.nextn_predict_layers", 1u32)
+    .kv("qwen3moe.full_attention_interval", 3u32)
+    .kv("qwen3moe.ssm.conv_kernel", 4u32)
+    .kv("qwen3moe.ssm.inner_size", 64u32)
+    .kv("qwen3moe.ssm.state_size", 16u32)
+    .kv("qwen3moe.ssm.group_count", 2u32);
+    assert_eq!(state(mtp), Some(2 * 4 * (3 * 128 + 16 * 64)));
+    let no_sizes = Moe::default()
+        .gguf()
+        .kv("qwen3moe.full_attention_interval", 2u32);
+    assert_eq!(state(no_sizes), None);
+}
+
+#[test]
 fn fused_gate_up_is_one_part() {
     let layout = read(
         &Moe {

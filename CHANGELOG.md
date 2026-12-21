@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `-DHOTSET_SERVER=ON`. `hotset auto` prints its command on a `serve:`
   line, with the server's prompt cache (`--cache-ram`) limited to the
   memory the plan leaves free.
+- `ModelLayout::state_bytes`: the recurrent state one sequence keeps in
+  the recurrent blocks of a hybrid model. Code that builds a
+  `ModelLayout` with a struct literal must set it, so the next release is
+  0.5.0.
 
 ### Changed
 

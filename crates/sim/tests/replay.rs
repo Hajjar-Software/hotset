@@ -306,6 +306,7 @@ fn scopes_split_the_budget_into_whole_experts() {
         dense_bytes: 0,
         dense_read_bytes: 0,
         kv_bytes_per_token: None,
+        state_bytes: None,
         fingerprint: Fingerprint([0; 32]),
     };
     let slots = |scope: Scope, budget| -> Vec<(Vec<usize>, usize)> {

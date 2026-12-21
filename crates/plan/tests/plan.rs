@@ -40,6 +40,7 @@ fn model(layers: &[(u32, u32, u64)]) -> ModelLayout {
         dense_bytes: GB,
         dense_read_bytes: GB,
         kv_bytes_per_token: None,
+        state_bytes: None,
         fingerprint: Fingerprint([7; 32]),
     }
 }

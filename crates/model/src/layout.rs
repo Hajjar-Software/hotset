@@ -39,6 +39,12 @@ pub struct ModelLayout {
     /// `None` if the metadata lacks the head counts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kv_bytes_per_token: Option<u64>,
+    /// Bytes of the f32 recurrent state one sequence keeps in the recurrent
+    /// blocks of a hybrid model (llama.cpp's `full_attention_interval`), from
+    /// its Mamba-style `ssm.*` metadata, a lower bound; `None` for models
+    /// without recurrent blocks or without the sizes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_bytes: Option<u64>,
     /// Hash of the header, metadata and tensor infos of every file.
     pub fingerprint: Fingerprint,
 }
@@ -262,6 +268,7 @@ impl ModelLayout {
             .collect();
 
         let kv_bytes_per_token = kv_bytes_per_token(files, &arch, first_mtp, n_mtp);
+        let state_bytes = state_bytes(files, &arch, first_mtp);
         Ok(Self {
             arch,
             n_blocks,
@@ -272,6 +279,7 @@ impl ModelLayout {
             dense_bytes,
             dense_read_bytes: dense_bytes - unread - if separate_head { embedding } else { 0 },
             kv_bytes_per_token,
+            state_bytes,
             fingerprint,
         })
     }
@@ -353,8 +361,8 @@ fn kv_bytes_per_token(files: &[Gguf], arch: &str, first_mtp: u32, n_mtp: u32) ->
         }
     };
     // Hybrid models (llama.cpp's `full_attention_interval`) attend in every
-    // n-th block only; the recurrent rest keep a fixed state per sequence,
-    // left to the engine headroom. MTP blocks attend in full, in the draft
+    // n-th block only; the recurrent rest keep a fixed state per sequence
+    // (`state_bytes`). MTP blocks attend in full, in the draft
     // context of an engine drafting with them.
     let attending = match key("full_attention_interval").ok()? {
         Some(0) => return None,
@@ -364,6 +372,32 @@ fn kv_bytes_per_token(files: &[Gguf], arch: &str, first_mtp: u32, n_mtp: u32) ->
     kv_heads
         .checked_mul(k.checked_add(v)?)?
         .checked_mul(2 * attending)
+}
+
+/// Bytes of the f32 conv and SSM state of one sequence over the recurrent
+/// blocks among `first_mtp` model blocks, sized as llama.cpp's `n_embd_r`
+/// and `n_embd_s` size Mamba and gated delta net layers. A lower bound:
+/// llama.cpp adds rows some models need, such as Qwen4's PLE conv history
+/// (0.3 MiB), and checkpoints hold a few more.
+fn state_bytes(files: &[Gguf], arch: &str, first_mtp: u32) -> Option<u64> {
+    let get = |k: &str| files[0].get(&format!("{arch}.{k}"));
+    let key = |k: &str| get(k).and_then(Value::as_u64);
+    let interval = key("full_attention_interval").filter(|&n| n > 0)?;
+    let recurrent = u64::from(first_mtp) - u64::from(first_mtp) / interval;
+    let inner = key("ssm.inner_size")?;
+    let state = key("ssm.state_size")?;
+    // A count that is present but no scalar leaves the size unknown.
+    let groups = match get("ssm.group_count") {
+        Some(v) => v.as_u64()?,
+        None => 0,
+    };
+    let conv = key("ssm.conv_kernel")?
+        .saturating_sub(1)
+        .checked_mul(inner.checked_add(groups.checked_mul(state)?.checked_mul(2)?)?)?;
+    let ssm = state.checked_mul(inner)?;
+    conv.checked_add(ssm)?
+        .checked_mul(4)?
+        .checked_mul(recurrent)
 }
 
 fn is_zero(n: &u64) -> bool {
