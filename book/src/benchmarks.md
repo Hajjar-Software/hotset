@@ -16,7 +16,7 @@ it.
 | Disk | consumer NVMe SSD |
 | OS | Windows (native runs); a Linux container with cgroup v2 under Docker (memory-limit runs) |
 | llama.cpp | `d8123504` (b12992 for Qwen4-35B-A3B), built the same way for stock and hotset runs |
-| Models | `gpt-oss-20b-MXFP4.gguf` from ggml-org/gpt-oss-20b-GGUF (commit 41e8a94d), 12.1 GB; Qwen3-30B-A3B Q4_K_M, 18.6 GB (48 blocks of 128 experts, top-8); OLMoE-1B-7B-0125-Instruct Q4_K_M from allenai/OLMoE-1B-7B-0125-Instruct-GGUF, 4.2 GB (16 blocks of 64 experts, top-8); DeepSeek-V2-Lite-Chat Q4_K_M from mradermacher/DeepSeek-V2-Lite-Chat-GGUF, 10.4 GB (26 MoE blocks of 64 experts, top-6); Mixtral-8x7B-Instruct-v0.1 Q4_K_M from mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF, 28.4 GB (32 blocks of 8 experts, top-2); Qwen4-35B-A3B UD-Q4_K_M, 35 GB (see its section) |
+| Models | `gpt-oss-20b-MXFP4.gguf` from ggml-org/gpt-oss-20b-GGUF (commit 41e8a94d), 12.1 GB; Qwen3-30B-A3B Q4_K_M, 18.6 GB (48 blocks of 128 experts, top-8); OLMoE-1B-7B-0125-Instruct Q4_K_M from allenai/OLMoE-1B-7B-0125-Instruct-GGUF, 4.2 GB (16 blocks of 64 experts, top-8); DeepSeek-V2-Lite-Chat Q4_K_M from mradermacher/DeepSeek-V2-Lite-Chat-GGUF, 10.4 GB (26 MoE blocks of 64 experts, top-6); Mixtral-8x7B-Instruct-v0.1 Q4_K_M from mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF, 28.4 GB (32 blocks of 8 experts, top-2); Qwen4-35B-A3B UD-Q4_K_M, 35 GB, and Qwen4-35B-A3B-Uncensored Q4_K_M from OpenUncensored, 36.0 GB (see their sections) |
 
 Plans were made from traces captured with `hotset capture` (36 prompts in
 6 domains, 128 tokens each) and split with `hotset split --every 5`. The
@@ -337,6 +337,34 @@ On this GPU the path is slower than hotset on the CPU: every miss also
 crosses PCIe (19.7 s of the 52.2 s decode at 640M). Tokens differ from stock
 `--gpu --cpu-moe` after 48 tokens because llama.cpp's CUDA and CPU expert
 kernels round differently.
+
+### Dense layers on the GPU, experts in RAM
+
+`hotset-speculate` with a CUDA build of llama.cpp b12992, native Windows,
+driver 610.88, CUDA 13.5, hotset 0.4.0 plus the `--fit` changes listed as
+unreleased in the changelog, Qwen4-35B-A3B-Uncensored Q4_K_M from
+OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF (36.0 GB, no MTP block):
+`-c 4096 -t 16 -n 128 --temp 0 --spec-type ngram-mod`, prompt "Explain how
+a hash map works.", which drafts nothing. The 16G plan is `hotset auto
+--memory 16G` on traces of 24 prompts; its pack is on the NVMe SSD.
+
+| run | GPU layers | tok/s | expert hits |
+|---|---|---|---|
+| stock, `-ngl 0` | 0 | 5.03 | |
+| stock, `--fit` default margin (1024 MiB) | 26 / 41 | 7.91 | |
+| stock, `--fit-target 512` | 36 / 41 | 11.71 | |
+| stock, `--fit-target 256` | 41 / 41 | 14.55 | |
+| hotset, 16G plan, `-ngl 0` | 0 | 5.16 | 96.9 % |
+| hotset, 16G plan, `--fit-target 256` | 41 / 41 | 13.82 | 96.8 % |
+
+With every layer's dense weights on the GPU (2.0 GiB, plus 0.3 GiB of
+compute buffer and 0.1 GiB of KV cache), the CPU reads only the routed
+experts. The 16G plan keeps 97 % of them in RAM and reads the rest from
+the SSD (0.95 s of the 9.3 s decode). Tokens on the CPU are identical to
+stock; with layers on the GPU they part from stock after 26 to 45 tokens,
+as stock with an evaluation callback that only observes the routing nodes
+also does: splitting the GPU graph changes its rounding. How many layers
+`--fit` places depends on the VRAM the desktop holds at the time.
 
 ## candle example
 
