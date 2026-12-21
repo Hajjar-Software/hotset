@@ -1,5 +1,7 @@
 #include "hotset_params.h"
 
+#include "ggml-backend.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -37,13 +39,17 @@ hotset * hotset_params_open(common_params & params, const std::string & pack, co
     params.no_op_offload  = true;
     // --fit gives up on a model with tensor overrides, so fit the dense weights to the GPUs first:
     // it writes its overrides into params.tensor_buft_overrides and returns the layer count.
-    if (params.fit_params) {
+    // Without a GPU it has nothing to place and would only warn that the whole model, experts
+    // included, exceeds the host memory, which is what the pack is for.
+    const bool gpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) != nullptr ||
+                     ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU) != nullptr;
+    if (params.fit_params && gpu) {
         auto mparams = common_model_params_to_llama(params);
         auto cparams = common_context_params_to_llama(params);
         common_fit_apply(params, mparams, cparams);
         params.n_gpu_layers = mparams.n_gpu_layers;
-        params.fit_params   = false;
     }
+    params.fit_params = false;
     // the slots are host memory, so the expert weights they replace must stay in host memory too
     params.tensor_buft_overrides.insert(params.tensor_buft_overrides.begin(), llm_ffn_exps_cpu_override());
     return h;
@@ -53,6 +59,16 @@ bool hotset_params_take(int argc, char ** argv, std::string & pack, std::string 
                         std::string * tokens_out, std::vector<char *> & rest) {
     rest.assign(1, argv[0]);
     for (int i = 1; i < argc; ++i) {
+        // llama.cpp prints its own options after these and exits.
+        if (std::strcmp(argv[i], "-h") == 0 || std::strcmp(argv[i], "--help") == 0 ||
+            std::strcmp(argv[i], "--usage") == 0) {
+            printf("hotset options:\n"
+                   "  --pack FILE        expert pack written by `hotset pack`\n"
+                   "  --plan FILE        plan for that pack; requires --pack, -m and -c\n"
+                   "  --hw FILE          hardware profile choosing the read backend\n%s\n",
+                   tokens_out ? "  --tokens-out FILE  write the generated token ids to FILE\n" : "");
+            fflush(stdout);
+        }
         std::string * dst = std::strcmp(argv[i], "--pack") == 0                     ? &pack :
                             std::strcmp(argv[i], "--plan") == 0                     ? &plan :
                             std::strcmp(argv[i], "--hw") == 0                       ? &hw :

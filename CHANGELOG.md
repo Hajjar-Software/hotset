@@ -32,6 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `hotset-server` and `hotset-speculate` list `--pack`, `--plan` and
+  `--hw` in `--help`. Without a GPU they no longer run llama.cpp's `--fit`
+  with `--pack`, which only warned that the whole model exceeds host
+  memory.
 - With a layer's router on a GPU, the glue refused the expert matmul,
   which gets the scheduler's copy of the routed ids, and
   `hotset-speculate --pack` on a CUDA build stopped at the first layer on
