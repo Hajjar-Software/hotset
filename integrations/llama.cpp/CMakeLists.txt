@@ -20,13 +20,21 @@ if(HOTSET_SPECULATE)
     endif()
 endif()
 
+# hotset-server is llama.cpp's llama-server with its model loading hooked,
+# so it needs the same llama-common.
+option(HOTSET_SERVER "build hotset-server (needs HOTSET_SPECULATE)" OFF)
+if(HOTSET_SERVER AND NOT HOTSET_SPECULATE)
+    message(FATAL_ERROR "HOTSET_SERVER needs HOTSET_SPECULATE=ON")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-foreach(opt LLAMA_BUILD_TESTS LLAMA_BUILD_TOOLS LLAMA_BUILD_EXAMPLES LLAMA_BUILD_SERVER LLAMA_BUILD_APP
-            LLAMA_OPENSSL LLAMA_CURL)
+foreach(opt LLAMA_BUILD_TESTS LLAMA_BUILD_EXAMPLES LLAMA_BUILD_APP LLAMA_OPENSSL LLAMA_CURL)
     set(${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 set(LLAMA_BUILD_COMMON ${HOTSET_SPECULATE} CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS ${HOTSET_SERVER} CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER ${HOTSET_SERVER} CACHE BOOL "" FORCE)
 add_subdirectory(${LLAMA_CPP_DIR} llama.cpp EXCLUDE_FROM_ALL)
 
 add_library(hotset_llama STATIC hotset_llama.cpp)
@@ -40,6 +48,17 @@ if(WIN32)
 endif()
 
 if(HOTSET_SPECULATE)
-    add_executable(hotset-speculate speculate.cpp)
+    add_executable(hotset-speculate speculate.cpp hotset_params.cpp)
     target_link_libraries(hotset-speculate PRIVATE hotset_llama llama-common)
+endif()
+
+if(HOTSET_SERVER)
+    # The server loads its model through the hooks in server.cpp. The renamed
+    # server-context library links only into hotset-server: llama-server and
+    # llama-cli of this build tree would not link.
+    target_compile_definitions(server-context PRIVATE
+        common_init_from_params=hotset_server_init
+        common_base_params_to_speculative=hotset_server_spec_params)
+    add_executable(hotset-server server.cpp hotset_params.cpp)
+    target_link_libraries(hotset-server PRIVATE hotset_llama llama-server-impl)
 endif()

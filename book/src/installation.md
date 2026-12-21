@@ -47,7 +47,8 @@ matching wheel, pip builds from source and needs a Rust toolchain. See
 ## llama.cpp integration
 
 `hotset-generate` runs a model through llama.cpp with experts served by
-hotset, and `hotset-speculate` does the same with speculative decoding.
+hotset, `hotset-speculate` does the same with speculative decoding, and
+`hotset-server` serves it over llama-server's HTTP API.
 They build with CMake against a llama.cpp checkout (tested at b12992,
 commit `a274a39`) and the hotset C library:
 
@@ -71,6 +72,11 @@ cmake --build build --config Release --target hotset-generate hotset-speculate
   which builds only `hotset-generate`. A build directory configured by hotset 0.3 or
   earlier keeps the old default (OFF); pass `-DHOTSET_SPECULATE=ON` or
   use a fresh one.
+- **Server:** `-DHOTSET_SERVER=ON` adds the `hotset-server` target. It
+  builds llama.cpp's server from the same checkout, which downloads its
+  prebuilt web chat during the build (`-DLLAMA_USE_PREBUILT_UI=OFF`
+  leaves the chat page out). The `llama-server` target of that build
+  directory no longer links; build stock llama-server in another one.
 
 ## From source
 

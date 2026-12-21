@@ -15,12 +15,12 @@
 #include "log.h"
 #include "llama.h"
 #include "hotset_llama.h"
+#include "hotset_params.h"
 
 #include <algorithm>
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,28 +45,8 @@ int main(int argc, char ** argv) {
 
     // hotset's own options; everything else goes to llama.cpp's parser
     std::string pack, plan, hw, tokens_out;
-    std::vector<char *> rest{ argv[0] };
-    for (int i = 1; i < argc; ++i) {
-        std::string * dst = std::strcmp(argv[i], "--pack") == 0       ? &pack :
-                            std::strcmp(argv[i], "--plan") == 0       ? &plan :
-                            std::strcmp(argv[i], "--hw") == 0         ? &hw :
-                            std::strcmp(argv[i], "--tokens-out") == 0 ? &tokens_out :
-                                                                        nullptr;
-        if (dst == nullptr) {
-            rest.push_back(argv[i]);
-        } else if (i + 1 < argc) {
-            *dst = argv[++i];
-        } else {
-            fprintf(stderr, "%s needs a value\n", argv[i]);
-            return 1;
-        }
-    }
-    if (pack.empty() != plan.empty()) {
-        fprintf(stderr, "--pack and --plan go together\n");
-        return 1;
-    }
-    if (!hw.empty() && pack.empty()) {
-        fprintf(stderr, "--hw needs --pack and --plan\n");
+    std::vector<char *> rest;
+    if (!hotset_params_take(argc, argv, pack, plan, hw, &tokens_out, rest)) {
         return 1;
     }
 
@@ -99,48 +79,12 @@ int main(int argc, char ** argv) {
 
     hotset * h = nullptr;
     if (!pack.empty()) {
-        // hotset sizes its KV reserve from the context, and 0 would mean the model's training context.
-        if (params.n_ctx <= 0) {
-            fprintf(stderr, "hotset: pass the context size with -c when using --pack\n");
-            return 1;
-        }
-        // Before the slots exist: a plan too large for the machine may not survive their allocation.
-        // MTP drafts run the model's MTP block, whose experts are not in the pack.
-        const auto & types = params.speculative.types;
-        const int    mtp   = std::find(types.begin(), types.end(), COMMON_SPECULATIVE_TYPE_DRAFT_MTP) != types.end();
-        const char * w     = nullptr;
-        if (hotset_check(params.model.path.c_str(), pack.c_str(), plan.c_str(), (size_t) params.n_ctx, mtp, &w) != 0) {
-            fprintf(stderr, "hotset: %s\n", hotset_last_error());
-            return 1;
-        }
-        if (w != nullptr) {
-            fprintf(stderr, "hotset: %s\n", w);
-        }
-        h = hotset_open(params.model.path.c_str(), pack.c_str(), plan.c_str(), hw.empty() ? nullptr : hw.c_str(), 0,
-                        (size_t) params.n_ctx);
+        h = hotset_params_open(params, pack, plan, hw);
         if (h == nullptr) {
-            fprintf(stderr, "hotset: %s\n", hotset_last_error());
             return 1;
         }
         params.cb_eval = tramp;
         params.cb_eval_user_data = nullptr;
-        // a warmup pass would read every expert; repacked copies would bypass the slots
-        params.warmup = false;
-        params.no_extra_bufts = true;
-        // op offload copies a whole expert tensor to the GPU, sized before the eval callback
-        // points it at the smaller slots, so a prompt of 32+ tokens read past their end
-        params.no_op_offload = true;
-        // --fit gives up on a model with tensor overrides, so fit the dense weights to the GPUs first:
-        // it writes its overrides into params.tensor_buft_overrides and returns the layer count.
-        if (params.fit_params) {
-            auto mparams = common_model_params_to_llama(params);
-            auto cparams = common_context_params_to_llama(params);
-            common_fit_apply(params, mparams, cparams);
-            params.n_gpu_layers = mparams.n_gpu_layers;
-            params.fit_params = false;
-        }
-        // the slots are host memory, so the expert weights they replace must stay in host memory too
-        params.tensor_buft_overrides.insert(params.tensor_buft_overrides.begin(), llm_ffn_exps_cpu_override());
     }
     // load the target model
     auto llama_init_tgt = common_init_from_params(params);

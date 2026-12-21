@@ -147,6 +147,42 @@ drift from `hotset-generate`'s after some tokens, with or without hotset,
 just as llama.cpp's CPU and CUDA outputs drift apart. See [Benchmarks](../benchmarks.md#speculative-decoding)
 for measured speeds.
 
+### Serving
+
+`hotset-server` is llama.cpp's `llama-server` with hotset's options: an
+OpenAI-compatible HTTP API, a web chat, parallel requests and the same
+drafts as `hotset-speculate`, with the model loaded once. Coding
+assistants and chat apps that take an OpenAI base URL can use it. It
+builds with `-DHOTSET_SERVER=ON` (see
+[Installation](../installation.md#llamacpp-integration)), and `hotset
+auto` prints its command on the `serve:` line.
+
+```text
+hotset-server -m MODEL -c CTX -t THREADS --fit-target 256 --spec-type ngram-mod
+              [--cache-ram MIB] [--port PORT] [-np SLOTS]
+              [--pack PACK --plan PLAN [--hw PROFILE]]
+```
+
+Every other option is llama-server's (`--help`). With `--pack`, `-m` and
+`-c` are required; `-c` is the context of all slots together (`-np`,
+4 by default, share its tokens). `--sleep-idle-seconds` is refused with
+`--pack`, because a model loaded again after sleeping would not run on the slots.
+The server keeps prompts it switches away from in RAM, up to
+`--cache-ram` (8192 MiB by default); that memory is outside the budget, so
+the printed command passes what the plan leaves free, 0 when it plans
+experts. A failed expert read ends the server with the error, as it ends
+a `hotset-speculate` run, instead of answering with unread experts.
+
+Clients choose sampling per request. For Qwen4 models, pass
+`"chat_template_kwargs": {"enable_thinking": false}` to answer without a
+thinking block first:
+
+```sh
+curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Write a binary search in Rust."}],
+       "chat_template_kwargs":{"enable_thinking":false}}'
+```
+
 ## The candle example
 
 `examples/candle` decodes a Qwen3-MoE GGUF greedily on

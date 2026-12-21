@@ -59,6 +59,7 @@ and hotset 4.84 to 5.27, using about half the memory (6.69 GB against
 | `hotset` | command-line tool: inspect, capture, simulate, plan, evolve, pack | `cargo install hotset` |
 | `hotset-generate` | llama.cpp program that runs a model on a plan | [build from source](installation.md#llamacpp-integration) |
 | `hotset-speculate` | llama.cpp's speculative decoding on a plan (n-gram or MTP drafts) | [build from source](installation.md#llamacpp-integration) |
+| `hotset-server` | llama.cpp's HTTP server (OpenAI API) on a plan | [build from source](installation.md#llamacpp-integration) |
 | `hotset-capi` | C library that embeds the runtime in an engine | [C API](c-api.md) |
 | `hotset` (Python) | simulator and planner from Python | `pip install hotset` |
 | `hotset-*` crates | the same, as Rust libraries | [crates.io](https://crates.io/search?q=hotset) |

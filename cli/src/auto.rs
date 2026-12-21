@@ -20,7 +20,7 @@ pub struct Args<'a> {
 }
 
 /// Probes, plans and packs for `model` in `dir`, reusing a profile and a
-/// pack already there, and prints the command that runs the plan.
+/// pack already there, and prints the commands that run and serve the plan.
 pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     let dir = args.dir;
     let layout = ModelLayout::open(args.model)
@@ -53,13 +53,15 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
             // staging: all-expert plans measured slower than stock llama.cpp
             // near the limit. The whole model takes the place of the dense
             // weights: without a plan every expert stays mapped.
-            if reserve(0, model, kv) <= usable {
+            let needed = reserve(0, model, kv);
+            if needed <= usable {
                 println!(
                     "{} of weights fit in {} of usable memory; no plan needed",
                     bytes(model),
                     bytes(usable)
                 );
-                println!("run: {}", command(args, mtp));
+                println!("run: {}", run_command(args, mtp));
+                println!("serve: {}", serve_command(args, mtp, usable - needed));
                 return Ok(());
             }
             budget(
@@ -127,33 +129,60 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     } else {
         pack::write(args.model, &pack, hotset_pack::ALIGNMENT, true)?;
     }
-    println!(
-        "run: {} --pack {} --plan {} --hw {}",
-        command(args, mtp),
+    let placement = format!(
+        "--pack {} --plan {} --hw {}",
         pack.display(),
         plan.display(),
         hw.display()
     );
+    println!("run: {} {placement}", run_command(args, mtp));
+    // The budget took what memory there was.
+    println!("serve: {} {placement}", serve_command(args, mtp, 0));
     Ok(())
 }
 
-/// The command that runs `args.model` without hotset's options. It drafts
-/// with n-grams of the context, and with the MTP blocks when `mtp`: decode
-/// is bound by memory bandwidth, and verifying a draft reads the weights
-/// once for several tokens. llama.cpp's `--fit` puts the dense layers on a
-/// GPU, if there is one; its default margin of 1 GiB left a 4 GiB GPU 15 of
-/// 41 layers short, at half the speed of all of them.
-fn command(args: &Args<'_>, mtp: bool) -> String {
-    let (model, context, threads) = (args.model.display(), args.context, crate::ggml_threads());
-    let drafts = if mtp {
-        "ngram-mod,draft-mtp --spec-draft-n-max 1"
-    } else {
-        "ngram-mod"
-    };
+/// The `hotset-speculate` command that runs `args.model` once, without
+/// hotset's options.
+fn run_command(args: &Args<'_>, mtp: bool) -> String {
     format!(
-        "hotset-speculate -m {model} -c {context} -t {threads} -p \"Your prompt\" \
-         --temp 0 --fit-target 256 --spec-type {drafts}"
+        "hotset-speculate {} -p \"Your prompt\" --temp 0 {}",
+        model_options(args),
+        draft_options(mtp)
     )
+}
+
+/// The `hotset-server` command that serves `args.model`, without hotset's
+/// options; its prompt cache defaults to 8 GiB of RAM outside any budget,
+/// so it gets the `cache` spare bytes.
+fn serve_command(args: &Args<'_>, mtp: bool, cache: u64) -> String {
+    format!(
+        "hotset-server {} {} --cache-ram {}",
+        model_options(args),
+        draft_options(mtp),
+        cache >> 20
+    )
+}
+
+fn model_options(args: &Args<'_>) -> String {
+    format!(
+        "-m {} -c {} -t {}",
+        args.model.display(),
+        args.context,
+        crate::ggml_threads()
+    )
+}
+
+/// Drafts with n-grams of the context, and with the MTP blocks when `mtp`:
+/// decode is bound by memory bandwidth, and verifying a draft reads the
+/// weights once for several tokens. llama.cpp's `--fit` puts the dense
+/// layers on a GPU, if there is one; its default margin of 1 GiB left a
+/// 4 GiB GPU 15 of 41 layers short, at half the speed of all of them.
+fn draft_options(mtp: bool) -> &'static str {
+    if mtp {
+        "--fit-target 256 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1"
+    } else {
+        "--fit-target 256 --spec-type ngram-mod"
+    }
 }
 
 /// The largest expert budget that leaves `dense` bytes of resident weights,
@@ -196,10 +225,9 @@ fn pack_path(model: &Path, dir: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    #[test]
-    fn command_drafts_with_ngrams_and_with_mtp_blocks_when_present() {
+    fn model_args() -> Args<'static> {
         let path = Path::new("m.gguf");
-        let args = Args {
+        Args {
             model: path,
             trace: path,
             every: 5,
@@ -207,8 +235,13 @@ mod tests {
             budget: None,
             memory: None,
             context: 4096,
-        };
-        let line = command(&args, true);
+        }
+    }
+
+    #[test]
+    fn run_command_drafts_with_ngrams_and_with_mtp_blocks_when_present() {
+        let args = model_args();
+        let line = run_command(&args, true);
         assert!(
             line.starts_with("hotset-speculate -m m.gguf -c 4096 "),
             "{line}"
@@ -219,10 +252,23 @@ mod tests {
             ),
             "{line}"
         );
-        let plain = command(&args, false);
+        let plain = run_command(&args, false);
         assert!(
             plain.ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
             "{plain}"
+        );
+    }
+
+    #[test]
+    fn serve_command_drafts_with_ngrams_and_gives_the_cache_whole_mib() {
+        let args = model_args();
+        let serve = serve_command(&args, false, 3 << 20);
+        assert_eq!(
+            serve,
+            format!(
+                "hotset-server -m m.gguf -c 4096 -t {} --fit-target 256 --spec-type ngram-mod --cache-ram 3",
+                crate::ggml_threads()
+            )
         );
     }
 }

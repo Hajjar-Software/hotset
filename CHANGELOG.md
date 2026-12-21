@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `hotset-server`: llama.cpp's `llama-server` (OpenAI-compatible HTTP API,
+  web chat, parallel requests, drafts) on a plan, built with
+  `-DHOTSET_SERVER=ON`. `hotset auto` prints its command on a `serve:`
+  line, with the server's prompt cache (`--cache-ram`) limited to the
+  memory the plan leaves free.
+
 ### Changed
 
 - `hotset-speculate --pack` fits the dense layers to the GPU's free memory

@@ -14,7 +14,9 @@ hotset auto --model model.gguf --trace own.hst --dir /mnt/nvme/hotset
 
 `auto` probes the drive holding `--dir`, splits the trace, plans a budget
 that fits the memory available now, evolves the plan, writes the pack and
-prints the `hotset-speculate` command that runs it. The command drafts
+prints the `hotset-speculate` command that runs it, and on the `serve:`
+line the `hotset-server` command that serves it over HTTP (see
+[Serving](guide/running.md#serving)). The command drafts
 tokens from n-grams of the context, and for a model with a multi-token
 prediction block, such as Qwen4-35B-A3B, also with that block, which the
 budget then leaves room for (see [Speculative decoding](guide/running.md#speculative-decoding)).

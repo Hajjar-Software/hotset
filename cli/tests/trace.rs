@@ -25,6 +25,14 @@ fn ok(out: &Output) -> String {
     String::from_utf8(out.stdout.clone()).unwrap()
 }
 
+/// The line of `report` that starts with `prefix`.
+fn line<'a>(report: &'a str, prefix: &str) -> &'a str {
+    report
+        .lines()
+        .find(|l| l.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no {prefix:?} line in {report}"))
+}
+
 /// A model with two MoE blocks and a JSONL trace of four sequences on it.
 fn fixture(test: &str) -> (PathBuf, PathBuf, Trace) {
     fixture_mtp(test, 0)
@@ -403,8 +411,7 @@ fn auto_plans_and_packs_into_one_directory_and_reuses_the_profile() {
         ok(&hotset(&args))
     };
     let plan_budget = |report: &str| {
-        let run = report.lines().last().unwrap();
-        assert!(run.starts_with("run: hotset-speculate -m "), "{report}");
+        let run = line(report, "run: hotset-speculate -m ");
         let plan = run.split(" --plan ").nth(1).unwrap();
         let plan = plan.split(" --hw ").next().unwrap();
         let plan: serde_json::Value =
@@ -421,6 +428,11 @@ fn auto_plans_and_packs_into_one_directory_and_reuses_the_profile() {
     // Without MTP blocks the command drafts with n-grams only.
     assert!(
         report.contains(" --spec-type ngram-mod --pack ") && !report.contains("draft-mtp"),
+        "{report}"
+    );
+    // The budget leaves the server's prompt cache nothing.
+    assert!(
+        line(&report, "serve: hotset-server -m ").contains(" --cache-ram 0 --pack "),
         "{report}"
     );
     let pack = out.join("model.hspack");
@@ -471,17 +483,24 @@ fn auto_plans_and_packs_into_one_directory_and_reuses_the_profile() {
     assert!(report.contains("no plan needed"), "{report}");
     assert!(report.contains(" -c 8192 "), "{report}");
     assert!(
-        report
-            .lines()
-            .last()
-            .unwrap()
-            .ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
+        line(&report, "run: ").ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
+        "{report}"
+    );
+    // The server's prompt cache gets the memory the model and its KV cache leave.
+    let layout = ModelLayout::open(&model).unwrap();
+    let kv = layout.kv_bytes_per_token.unwrap_or(0) * 8192;
+    let needed =
+        hotset_runtime::reserve(0, layout.resident_bytes(false) + layout.expert_bytes(), kv);
+    assert!(
+        line(&report, "serve: ").ends_with(&format!(
+            "--spec-type ngram-mod --cache-ram {}",
+            ((2 << 30) - needed) >> 20
+        )),
         "{report}"
     );
     // Memory short of the model leaves the experts what dense weights,
     // staging, KV cache and the 1 GiB headroom do not take, less the page
     // padding the runtime adds to each slot and staging unit.
-    let layout = ModelLayout::open(&model).unwrap();
     let staging = hotset_runtime::staging_bytes(&layout);
     let kv = layout.kv_bytes_per_token.unwrap_or(0) * 8192;
     let spare = (layout.expert_bytes() - staging) / 2;
@@ -603,7 +622,7 @@ cores = 1
         memory.as_ref(),
     ]));
     assert!(report.contains("keeping them resident"), "{report}");
-    let run = report.lines().last().unwrap();
+    let run = line(&report, "run: ");
     assert!(
         run.contains(" --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1 --pack "),
         "{report}"
