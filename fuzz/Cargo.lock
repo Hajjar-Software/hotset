@@ -128,7 +128,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hotset-capture"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "hotset-model",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "hotset-hw"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "io-uring",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "hotset-model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "memmap2",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "hotset-pack"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "hotset-model",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "hotset-plan"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "hotset-hw",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "hotset-sim"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hotset-hw",
  "hotset-model",
@@ -215,11 +215,11 @@ dependencies = [
 
 [[package]]
 name = "hotset-synth"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "hotset-trace"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hotset-model",
  "ruzstd",

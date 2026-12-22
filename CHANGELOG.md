@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - `hotset-server`: llama.cpp's `llama-server` (OpenAI-compatible HTTP API,
@@ -62,9 +64,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
-- The lock files pin serde_json 1.0.157, which fixes RUSTSEC-2026-0649
-  and RUSTSEC-2026-0650; the CLI and the Python wheels parse plans and
-  traces with it.
+- The lock files pin serde_json 1.0.157, which fixes RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659; the CLI and the Python wheels
+  parse plans and traces with it. The crates require at least that version.
 - The lock files move off serde 1.0.229, which was yanked, to 1.0.230.
 
 ## [0.4.0] - 2026-12-06
@@ -422,7 +424,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Release workflow: on a `v*` tag it publishes the crates to crates.io and
   wheels for Linux, macOS and Windows plus an sdist to PyPI.
 
-[Unreleased]: https://github.com/Hajjar-Software/hotset/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Hajjar-Software/hotset/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Hajjar-Software/hotset/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Hajjar-Software/hotset/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Hajjar-Software/hotset/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Hajjar-Software/hotset/compare/v0.2.0...v0.2.1
