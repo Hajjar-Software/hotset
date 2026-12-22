@@ -370,9 +370,7 @@ fn warnings(
                 slot_bytes,
                 staging,
                 dense,
-                layout
-                    .kv_bytes_per_token
-                    .map(|per| per.saturating_mul(context)),
+                layout.kv_bytes_per_token.map(|_| layout.kv_bytes(context)),
                 context,
                 usable,
                 |spare| slot_budget(layout, spare),

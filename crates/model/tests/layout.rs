@@ -135,6 +135,23 @@ fn kv_cache_bytes_follow_the_attention_metadata() {
 }
 
 #[test]
+fn kv_cache_bytes_cover_the_context_llama_cpp_pads_to_256_tokens() {
+    let gqa = Moe::default()
+        .gguf()
+        .kv("qwen3moe.attention.head_count", 4u32)
+        .kv("qwen3moe.attention.head_count_kv", 2u32);
+    let layout = read(&gqa).unwrap();
+    let per = layout.kv_bytes_per_token.unwrap();
+    assert_eq!(layout.kv_bytes(0), 0);
+    assert_eq!(layout.kv_bytes(1), 256 * per);
+    assert_eq!(layout.kv_bytes(256), 256 * per);
+    // llama.cpp sizes `-c 800` as 1024 tokens.
+    assert_eq!(layout.kv_bytes(800), 1024 * per);
+    assert_eq!(layout.kv_bytes(u64::MAX), u64::MAX);
+    assert_eq!(read(&Moe::default().gguf()).unwrap().kv_bytes(800), 0);
+}
+
+#[test]
 fn recurrent_state_bytes_follow_the_ssm_metadata_of_hybrid_models() {
     let state = |gguf: Gguf| read(&gguf).unwrap().state_bytes;
     let ssm = Moe::default()

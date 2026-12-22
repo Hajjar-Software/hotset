@@ -330,8 +330,13 @@ impl ModelLayout {
 
     /// KV cache bytes for `tokens` of context, saturating; 0 when
     /// `kv_bytes_per_token` is unknown.
+    ///
+    /// llama.cpp rounds the context up to a multiple of 256 tokens and sizes
+    /// its cache for that, so `tokens` is rounded the same way.
     pub fn kv_bytes(&self, tokens: u64) -> u64 {
-        self.kv_bytes_per_token.unwrap_or(0).saturating_mul(tokens)
+        self.kv_bytes_per_token
+            .unwrap_or(0)
+            .saturating_mul(tokens.div_ceil(256).saturating_mul(256))
     }
 }
 
