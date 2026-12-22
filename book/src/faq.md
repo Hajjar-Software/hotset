@@ -80,20 +80,33 @@ It reads experts in the background while a block computes, which on the
 machines measured slowed compute almost as much as it saved. The gain was
 at most 9 %.
 
-## Why is the GPU path slower?
+## Does a GPU help?
 
-On the 4 GiB GPU over PCIe 3.0 that was measured, every miss is read from
-disk into RAM and then copied to the GPU, and the copies took more than a
-third of decode time. Keeping the experts on the CPU and only the rest of the
-model on the GPU removed the copies but decoded no faster than the CPU path,
-because reading misses from disk dominated; leave out `--gpu` on such a
-machine. A GPU with more VRAM and a faster link may behave differently; this
-has not been measured.
+It depends on the program. With a GPU build of llama.cpp,
+`hotset-speculate` and `hotset-server` put the dense layers on the GPU
+with llama.cpp's `--fit` and keep the experts in host memory, where
+hotset's plan serves them. On the 4 GiB GPU over PCIe 3.0 that was
+measured, this decoded faster than the CPU path. The command `hotset auto`
+prints passes `--fit-target 256`, which leaves less VRAM free than
+llama.cpp's default and so fits more layers.
+
+`hotset-generate --gpu` keeps hotset's slots in VRAM instead: every miss is
+read from disk into RAM and then copied to the GPU, and on the same GPU it
+was slower than the CPU path. Use `hotset-speculate` there. GPU runs have
+been measured with CUDA only, and a GPU with more VRAM and a faster link
+has not been measured. See [GPU](benchmarks.md#gpu) and
+[Dense layers on the GPU, experts in RAM](benchmarks.md#dense-layers-on-the-gpu-experts-in-ram)
+on the benchmark page.
 
 ## What about multi-GPU, batching and serving?
 
-Not supported. hotset targets single-user decode with batch 1 on one
-machine, which is where expert reuse is highest and memory is tightest.
+`hotset-server` serves a plan over llama.cpp's OpenAI-compatible HTTP
+API, with parallel requests on one loaded model; see
+[Serving](guide/running.md#serving). Plans still target single-user decode
+with batch 1 on one machine, which is where expert reuse is highest and
+memory is tightest: they are made from traces of one request at a time, and
+the server's speed with parallel requests has not been measured. Multi-GPU
+has not been tested.
 
 ## Which platforms?
 
