@@ -12,11 +12,20 @@ endif()
 # checkouts build it with HOTSET_SPECULATE=OFF.
 option(HOTSET_SPECULATE "build hotset-speculate (needs llama-common from llama.cpp b12992)" ON)
 if(HOTSET_SPECULATE)
-    # An older checkout would otherwise fail deep inside speculate.cpp.
-    file(STRINGS ${LLAMA_CPP_DIR}/common/common.h mtp REGEX COMMON_SPECULATIVE_TYPE_DRAFT_MTP)
-    if(NOT mtp)
-        message(FATAL_ERROR "${LLAMA_CPP_DIR} predates the speculative API of llama.cpp b12992 that hotset-speculate needs; "
-                            "check out b12992 or later, or pass -DHOTSET_SPECULATE=OFF to build hotset-generate alone")
+    # An older checkout would otherwise fail deep inside the build. Compiling
+    # the sources that call llama-common, without linking, tests every call.
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    try_compile(HOTSET_SPECULATIVE_API ${CMAKE_BINARY_DIR}/speculative-api
+        SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/speculate.cpp ${CMAKE_CURRENT_SOURCE_DIR}/hotset_params.cpp
+        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${CMAKE_CURRENT_SOURCE_DIR};${CMAKE_CURRENT_SOURCE_DIR}/../../crates/capi/include;${LLAMA_CPP_DIR}/include;${LLAMA_CPP_DIR}/common;${LLAMA_CPP_DIR}/ggml/include"
+        CXX_STANDARD 17
+        OUTPUT_VARIABLE probe)
+    unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+    if(NOT HOTSET_SPECULATIVE_API)
+        file(WRITE ${CMAKE_BINARY_DIR}/speculative-api.log "${probe}")
+        message(FATAL_ERROR "hotset-speculate does not compile against ${LLAMA_CPP_DIR}; it needs the speculative API "
+                            "of llama.cpp b12992: check out b12992 or later, or pass -DHOTSET_SPECULATE=OFF to build "
+                            "hotset-generate alone. The compiler's output is in ${CMAKE_BINARY_DIR}/speculative-api.log")
     endif()
 endif()
 
