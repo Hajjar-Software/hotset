@@ -27,15 +27,31 @@ pub(crate) fn staging_units(model: &ModelLayout) -> usize {
         .unwrap_or(0)
 }
 
-/// Bytes of the staging units [`crate::Runtime::open_model`] keeps for a
+/// Bytes of staging [`crate::Runtime::open_model`] commits at most for a
 /// pack with the default alignment, padded as [`footprint`] counts them.
 pub fn staging_bytes(model: &ModelLayout) -> u64 {
-    let units = staging_units(model) as u64;
-    model
-        .moe_layers
-        .iter()
-        .map(|l| units * unit(l.expert_bytes(), DEFAULT_ALIGNMENT))
-        .sum()
+    staged(
+        model.moe_layers.iter().map(|l| {
+            (
+                unit(l.expert_bytes(), DEFAULT_ALIGNMENT),
+                l.n_experts as usize,
+            )
+        }),
+        staging_units(model),
+    )
+}
+
+/// Staging bytes of layers of `(unit bytes, experts)`: `kept` units in each,
+/// and the rest of the experts of the layer where they take the most. A
+/// batch of several tokens, a prompt or a drafted run being verified,
+/// stages up to every expert of a layer until the next request.
+fn staged(layers: impl Iterator<Item = (u64, usize)>, kept: usize) -> u64 {
+    let (kept_bytes, batch) = layers.fold((0, 0), |(sum, batch), (unit, experts)| {
+        let kept = kept.min(experts) as u64;
+        let rest = (experts as u64 - kept) * unit;
+        (sum + kept * unit, u64::max(batch, rest))
+    });
+    kept_bytes + batch
 }
 
 /// The largest expert budget, counted unpadded as plans count it, whose
@@ -98,21 +114,23 @@ pub(crate) fn check_slots(pack: &Pack, slots: &[usize]) -> Result<(), Error> {
 
 /// Bytes [`crate::Runtime::open_model`] commits for `slots` slots per MoE
 /// layer of the pack at `path`, without opening a runtime: the slots, and
-/// the staging units decode adds once every layer has run.
+/// at most the staging units decode keeps once every layer has run and
+/// the rest of one layer's experts, which a batch of several tokens stages.
 pub fn footprint(model: &ModelLayout, path: &Path, slots: &[usize]) -> Result<(u64, u64), Error> {
     let pack = open_pack(model, path)?;
     check_slots(&pack, slots)?;
-    let staging = staging_units(model);
     let alignment = pack.alignment as usize;
-    Ok(pack
-        .layers
-        .iter()
-        .zip(slots)
-        .fold((0, 0), |(slot_bytes, staging_bytes), (layer, &n)| {
-            let unit = unit(layer.expert_bytes(), alignment);
-            let kept = staging.min(layer.experts.len()) as u64;
-            (slot_bytes + n as u64 * unit, staging_bytes + kept * unit)
-        }))
+    let units = || {
+        pack.layers
+            .iter()
+            .map(|l| unit(l.expert_bytes(), alignment))
+    };
+    let slot_bytes = units().zip(slots).map(|(unit, &n)| n as u64 * unit).sum();
+    let experts = pack.layers.iter().map(|l| l.experts.len());
+    Ok((
+        slot_bytes,
+        staged(units().zip(experts), staging_units(model)),
+    ))
 }
 
 /// Memory a run needs beside its expert slots: `staging` bytes, `dense`

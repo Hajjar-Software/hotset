@@ -109,7 +109,9 @@ run, which can serve as the training trace of the next plan.
 Start from the memory you can give the process and subtract the model's
 dense weights decode reads (`dense/token` in `hotset inspect model.gguf`,
 or `dense` if it prints no such line), the KV cache, the
-runtime's staging and about 1 GiB for the engine; `hotset auto --memory`
+runtime's staging (top-k experts in every MoE layer, and the other
+experts of one layer, which a prompt or a verified draft can route to)
+and about 1 GiB for the engine; `hotset auto --memory`
 does this sum for you. In the
 [benchmarks](benchmarks.md), budgets of 4096M, 2560M and 1600M fit memory
 limits of 8, 6 and 5 GB for both gpt-oss-20b and Qwen3-30B-A3B.

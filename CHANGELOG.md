@@ -59,6 +59,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   then failed; it now writes a new pack.
 - The budget the C API's memory warning suggests no longer counts slot
   padding, so a plan made with it fits when experts are not page-sized.
+- `hotset auto` and the C API's memory warning counted the staging of
+  the top-k experts of every layer, what a single token routes to. A
+  prompt, a run of drafted tokens `hotset-speculate` verifies, or the
+  server's parallel slots route a batch to up to every expert of a layer,
+  which the runtime stages one layer at a time; that layer's other
+  experts now count as staging too, so the budget `hotset auto` picks is
+  smaller by about one layer of experts.
 
 ### Security
 
