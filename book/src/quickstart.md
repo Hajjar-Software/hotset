@@ -25,8 +25,10 @@ two evaluate in other batch shapes; `hotset-generate` with the same
 `--pack`, `--plan` and `--hw` gives the plain greedy output. The budget
 leaves room for the dense weights, staging, 1 GiB for the engine and the
 KV cache, which the model's metadata sizes for a 4096-token context;
-`--context` sets another, and the printed command passes it as `-c`. If
-the whole model fits in memory beside the KV cache and 1 GiB, it plans
+`--context` sets another, and the printed command passes it as `-c`. For
+hybrid models such as Qwen4-35B-A3B it also leaves room for the recurrent
+states the server keeps (see [Serving](guide/running.md#serving)). If
+the whole model fits in memory beside these and 1 GiB, it plans
 nothing and prints the command without hotset's options: a model that
 fits needs no placement, only the drafts. Pass `--memory 6G` to plan for a container limit or another machine, or
 `--budget` to choose the budget yourself. It writes `hw.toml`,
