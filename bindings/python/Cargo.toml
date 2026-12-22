@@ -1,7 +1,7 @@
 [package]
 name = "hotset-python"
 description = "Python bindings to hotset's simulator and planner."
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.87"
 license = "MIT OR Apache-2.0"
@@ -20,4 +20,4 @@ hotset-sim = { path = "../../crates/sim" }
 hotset-trace = { path = "../../crates/trace" }
 pyo3 = { version = "0.30.1", features = ["abi3-py39"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"

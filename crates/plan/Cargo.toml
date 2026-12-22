@@ -16,12 +16,12 @@ workspace = true
 
 [dependencies]
 blake3 = "1.8.7"
-hotset-hw = { version = "0.4.0", path = "../hw" }
-hotset-model = { version = "0.4.0", path = "../model" }
-hotset-sim = { version = "0.4.0", path = "../sim" }
-hotset-trace = { version = "0.4.0", path = "../trace" }
+hotset-hw = { version = "0.5.0", path = "../hw" }
+hotset-model = { version = "0.5.0", path = "../model" }
+hotset-sim = { version = "0.5.0", path = "../sim" }
+hotset-trace = { version = "0.5.0", path = "../trace" }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 
 [dev-dependencies]

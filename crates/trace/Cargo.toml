@@ -15,10 +15,10 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
-hotset-model = { version = "0.4.0", path = "../model" }
+hotset-model = { version = "0.5.0", path = "../model" }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 
 [dev-dependencies]

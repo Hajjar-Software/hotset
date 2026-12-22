@@ -17,7 +17,7 @@ hotset-pack = { path = "../crates/pack" }
 hotset-plan = { path = "../crates/plan" }
 hotset-synth = { path = "../crates/synth" }
 hotset-trace = { path = "../crates/trace" }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 
 # Kept out of the main workspace: it needs nightly and libFuzzer.
 [workspace]

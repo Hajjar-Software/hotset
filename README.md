@@ -154,7 +154,7 @@ details.
 
 ## Status
 
-Version 0.4: every component works end to end and is measured on six
+Version 0.5: every component works end to end and is measured on six
 models, gpt-oss-20b, Qwen3-30B-A3B, Qwen4-35B-A3B, DeepSeek-V2-Lite,
 OLMoE-1B-7B and Mixtral 8x7B, on one machine. Formats and APIs may
 still change before 1.0. The llama.cpp integration is experimental; its GPU

@@ -16,7 +16,7 @@ workspace = true
 
 [dependencies]
 blake3 = "1.8.7"
-hotset-model = { version = "0.4.0", path = "../model" }
+hotset-model = { version = "0.5.0", path = "../model" }
 memmap2 = "0.9.12"
 thiserror = "2.0.21"
 

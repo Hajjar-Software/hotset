@@ -15,9 +15,9 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
-hotset-hw = { version = "0.4.0", path = "../hw" }
-hotset-model = { version = "0.4.0", path = "../model" }
-hotset-trace = { version = "0.4.0", path = "../trace" }
+hotset-hw = { version = "0.5.0", path = "../hw" }
+hotset-model = { version = "0.5.0", path = "../model" }
+hotset-trace = { version = "0.5.0", path = "../trace" }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
 
