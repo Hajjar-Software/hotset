@@ -424,10 +424,38 @@ fn footprint_counts_the_slots_and_staging_open_model_commits() {
     let (slot_bytes, staging) = footprint(&model, pack(), &slots).unwrap();
     let rt = Runtime::open_model(&model, pack(), Policy::Lru, &slots, Backend::Threads, 1).unwrap();
     assert_eq!(slot_bytes, rt.resident_bytes());
-    assert!(staging > 0);
-    assert_eq!(staging, rt.kept_bytes() - rt.resident_bytes());
+    // The kept units of every layer and the rest of one layer's experts.
+    let kept = rt.kept_bytes() - rt.resident_bytes();
+    let rest = u64::from(EXPERTS - model.moe_layers[0].top_k) * rt.slots(0).stride as u64;
+    assert!(kept > 0);
+    assert_eq!(staging, kept + rest);
     let short = footprint(&model, pack(), &[1, 1]).unwrap_err();
     assert!(short.to_string().contains("rewrite the pack"), "{short}");
+}
+
+#[test]
+fn footprint_counts_the_staging_of_a_batch_that_routes_to_every_expert() {
+    // A prompt, or a drafted run being verified, routes its tokens to up to
+    // every expert of a layer; without slots each one is staged.
+    let model = ModelLayout::open(&pack().with_file_name("m.gguf")).unwrap();
+    let (_, staging) = footprint(&model, pack(), &[0, 0, 0]).unwrap();
+    let pins = [vec![], vec![], vec![]];
+    let mut rt = Runtime::open_model(
+        &model,
+        pack(),
+        Policy::Static(&pins),
+        &[0, 0, 0],
+        Backend::Threads,
+        1,
+    )
+    .unwrap();
+    let every: Vec<u32> = (0..EXPERTS).collect();
+    let mut peak = 0;
+    for layer in [0, 1, 2, 0, 1, 2] {
+        rt.request(layer, &every).unwrap();
+        peak = peak.max(rt.resident_bytes());
+    }
+    assert_eq!(peak, staging);
 }
 
 #[test]
