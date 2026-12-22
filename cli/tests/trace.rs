@@ -723,6 +723,20 @@ fn auto_without_a_trace_plans_for_uniform_routing_and_writes_its_commands() {
     assert!(outcome["plan"].is_null(), "{outcome}");
     assert_eq!(outcome["uniform"], false);
     assert!(!words(&outcome["serve"]).contains(&"--pack".to_owned()));
+
+    // A failed run leaves no commands of the last one behind.
+    let missing = dir.join("missing.hst");
+    let failed = hotset(&[
+        "auto".as_ref(),
+        "--model".as_ref(),
+        model.as_os_str(),
+        "--dir".as_ref(),
+        out.as_os_str(),
+        "--trace".as_ref(),
+        missing.as_os_str(),
+    ]);
+    assert!(!failed.status.success());
+    assert!(!out.join("auto.json").exists());
     fs::remove_dir_all(dir).unwrap();
 }
 

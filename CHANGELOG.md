@@ -29,7 +29,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs before any trace of it exists; a trace of real prompts plans
   better. It also writes `auto.json` with the printed commands as
   argument lists, the plan and its predicted speed, for tools that start
-  them.
+  them; a run removes the last one first, so a failed run leaves none.
 
 ### Changed
 

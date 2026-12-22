@@ -39,6 +39,12 @@ struct Outcome<'a> {
 /// pack already there, and prints the commands that run and serve the plan.
 pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     let dir = args.dir;
+    // The last run's commands name plans this run replaces; a failed run
+    // must not leave them behind for tools that read auto.json.
+    let file = dir.join("auto.json");
+    if file.exists() {
+        std::fs::remove_file(&file).with_context(|| format!("removing {}", file.display()))?;
+    }
     let layout = ModelLayout::open(args.model)
         .with_context(|| format!("reading {}", args.model.display()))?;
     // Before the probe and before the split overwrites the last run's files.
@@ -203,8 +209,11 @@ fn report(dir: &Path, outcome: &Outcome<'_>) -> anyhow::Result<()> {
     println!("run: {}", line(outcome.run));
     println!("serve: {}", line(outcome.serve));
     let file = dir.join("auto.json");
+    let tmp = dir.join("auto.json.tmp");
     let json = serde_json::to_string_pretty(outcome)?;
-    std::fs::write(&file, json + "\n").with_context(|| format!("writing {}", file.display()))
+    // Through a rename, so a reader polling the file never sees half of it.
+    std::fs::write(&tmp, json + "\n").with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, &file).with_context(|| format!("writing {}", file.display()))
 }
 
 /// `command` as one shell line, arguments with spaces quoted.
