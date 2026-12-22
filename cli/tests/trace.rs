@@ -524,6 +524,14 @@ fn auto_plans_and_packs_into_one_directory_and_reuses_the_profile() {
     let budget_fit = hotset_runtime::slot_budget(&layout, spare);
     assert!(0 < budget_fit && budget_fit < spare);
     assert_eq!(plan_budget(&report), budget_fit, "{report}");
+    // llama.cpp pads a context of 8000 tokens to 8192, so the budget is the same.
+    let padded = auto(&[
+        "--memory".as_ref(),
+        memory.as_ref(),
+        "--context".as_ref(),
+        "8000".as_ref(),
+    ]);
+    assert_eq!(plan_budget(&padded), budget_fit, "{padded}");
     // Too little memory for the dense weights and headroom leaves no budget.
     let short = hotset(&[
         "auto".as_ref(),

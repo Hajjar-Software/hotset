@@ -59,6 +59,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   then failed; it now writes a new pack.
 - The budget the C API's memory warning suggests no longer counts slot
   padding, so a plan made with it fits when experts are not page-sized.
+- `hotset auto` and the C API's memory warning size the KV cache for the
+  context llama.cpp allocates, rounded up to a multiple of 256 tokens,
+  instead of the context asked for, which left up to 255 tokens of KV
+  cache out of the budget. `ModelLayout::kv_bytes` rounds the same way.
 
 ### Security
 
