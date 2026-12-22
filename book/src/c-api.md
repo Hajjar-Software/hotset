@@ -81,7 +81,7 @@ hotset_close(h);
 | `hotset_route(h, block, ids, k, n_tokens, slots)` | makes a block's routed experts resident and writes their slots; slots stay valid until the next route; fails on no ids |
 | `hotset_prefetch(h, block, ids, n)` | starts reading experts that are not resident; the next route waits for them |
 | `hotset_read_stats(h, out)` | requests, hits, misses, bytes and seconds read, read-ahead counters |
-| `hotset_trace_write(h, file)` | writes every token routed since open as an `.hst` trace |
+| `hotset_trace_write(h, file)` | writes the tokens routed since open as an `.hst` trace; once 65536 were routed, only the newest 32768 or more |
 | `hotset_last_error()` | message of the last failed call on this thread |
 | `hotset_close(h)` | closes the handle; `NULL` is ignored |
 

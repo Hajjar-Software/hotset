@@ -395,6 +395,28 @@ fn the_trace_keeps_batches_every_layer_routed_in_full() {
 }
 
 #[test]
+fn a_long_running_trace_keeps_only_the_newest_tokens() {
+    let f = files("trace-bound");
+    let h = open(&f, &plan(&f, Some(vec![2, 2]), Vec::new()));
+    // The recorder drops the older half once it holds 65536 tokens.
+    for _ in 0..65536 + 3 {
+        route(h, 1, &[1, 2]).unwrap();
+        route(h, 2, &[3, 4]).unwrap();
+    }
+    let out = c(&f.dir.join("run.hst"));
+    // SAFETY: an open handle and a NUL-terminated path.
+    let rc = unsafe { hotset_trace_write(h, out.as_ptr()) };
+    assert_eq!(rc, 0, "{}", last_error());
+    assert_eq!(stats(h).tokens_recorded, 32768 + 3);
+    let trace = hst::read(&f.dir.join("run.hst")).unwrap();
+    assert_eq!(trace.tokens.pos.first(), Some(&32768));
+    assert_eq!(trace.tokens.pos.last(), Some(&(65536 + 2)));
+    assert_eq!(trace.experts(1, 0), [3, 4]);
+    // SAFETY: opened above, closed once.
+    unsafe { hotset_close(h) };
+}
+
+#[test]
 fn a_pack_of_another_model_is_refused() {
     let f = files("mismatch");
     let other = f.dir.join("other.gguf");

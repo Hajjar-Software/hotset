@@ -331,8 +331,9 @@ pub unsafe extern "C" fn hotset_read_stats(h: *const Session, out: *mut Stats) -
     })
 }
 
-/// Writes every token routed since open as an `.hst` trace to `file`: 0 on
-/// success, -1 on failure. Call it between decode calls, since it ends the
+/// Writes the tokens routed since open as an `.hst` trace to `file`, once
+/// 65536 were routed only the newest 32768 or more: 0 on success, -1 on
+/// failure. Call it between decode calls, since it ends the
 /// current micro-batch.
 ///
 /// # Safety

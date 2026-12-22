@@ -304,8 +304,8 @@ impl Session {
         out
     }
 
-    /// Ends the current micro-batch and writes every token routed since
-    /// open as an `.hst` trace.
+    /// Ends the current micro-batch and writes the tokens the recorder
+    /// keeps as an `.hst` trace.
     pub fn write_trace(&mut self, path: &Path) -> Result<(), Error> {
         Ok(self.recorder.write(path)?)
     }

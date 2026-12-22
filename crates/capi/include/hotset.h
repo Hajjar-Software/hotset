@@ -94,8 +94,9 @@ int hotset_prefetch(hotset *h, uint32_t block, const int32_t *ids, size_t n);
 /* Fills `out` with the counters since open: 0 on success, -1 on NULL. */
 int hotset_read_stats(const hotset *h, hotset_stats *out);
 
-/* Writes every token routed since open as an .hst trace: 0 on success, -1
- * on failure. Ends the current micro-batch, so call it between decodes. */
+/* Writes the tokens routed since open as an .hst trace, once 65536 were
+ * routed only the newest 32768 or more: 0 on success, -1 on failure. Ends
+ * the current micro-batch, so call it between decodes. */
 int hotset_trace_write(hotset *h, const char *file);
 
 #ifdef __cplusplus

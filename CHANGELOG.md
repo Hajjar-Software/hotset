@@ -37,6 +37,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The routing trace of a C library handle keeps only its newest 32768 to
+  65535 tokens; it grew by every token routed, up to gigabytes a day in a
+  server that runs without end. `hotset_trace_write` writes those.
 - `hotset-server` and `hotset-speculate` list `--pack`, `--plan` and
   `--hw` in `--help`. Without a GPU they no longer run llama.cpp's `--fit`
   with `--pack`, which only warned that the whole model exceeds host

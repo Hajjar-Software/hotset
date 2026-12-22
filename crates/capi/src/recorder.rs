@@ -6,8 +6,13 @@ use std::path::Path;
 use hotset_model::ModelLayout;
 use hotset_trace::{LayerMeta, Meta, Phase, Provenance, Sequence, Tokens, Trace, hst};
 
+/// Tokens the trace keeps at least once more were routed: a server routes
+/// without end, and a plan needs a few thousand decode tokens. It holds up
+/// to twice as many, 42 MiB on Qwen4-35B-A3B's 40 layers of 8 experts.
+pub const KEEP: usize = 1 << 15;
+
 /// Collects routed expert ids per micro-batch and keeps the batches whose
-/// layers all routed the same tokens.
+/// layers all routed the same tokens, the newest [`KEEP`] to `2 * KEEP`.
 pub struct Recorder {
     meta: Meta,
     tokens: Tokens,
@@ -86,8 +91,6 @@ impl Recorder {
         } else {
             Phase::Prefill
         };
-        // shortcut: every token stays in memory until the handle closes
-        // (~200 B per token on gpt-oss-20b); drain on write for long-lived servers.
         for t in 0..rows {
             self.tokens.push(
                 0,
@@ -102,6 +105,22 @@ impl Recorder {
             self.pos += 1;
         }
         self.ubatch += 1;
+        if self.tokens.len() >= 2 * KEEP {
+            self.drop_oldest(self.tokens.len() - KEEP);
+        }
+    }
+
+    /// Drops the `n` oldest tokens, a whole drained half at a time so each
+    /// token moves at most once.
+    fn drop_oldest(&mut self, n: usize) {
+        let t = &mut self.tokens;
+        t.seq.drain(..n);
+        t.pos.drain(..n);
+        t.phase.drain(..n);
+        t.ubatch.drain(..n);
+        for (column, layer) in t.experts.iter_mut().zip(&self.meta.layers) {
+            column.drain(..n * layer.top_k as usize);
+        }
     }
 
     /// Ends the current micro-batch and writes every token kept so far as
