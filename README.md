@@ -63,7 +63,8 @@ pip install hotset                       # simulator and planner from Python
 ```
 
 Recording traces needs the `capture` feature, which builds llama.cpp from
-source; running a plan needs `hotset-generate` or `hotset-speculate`, built from
+source; running a plan needs `hotset-generate`, `hotset-speculate` or
+`hotset-server`, built from
 [`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp).
 See [Installation](https://hajjar-software.github.io/hotset/installation.html).
 
@@ -96,7 +97,8 @@ blocks. Steps 2 to 4 also run as one command, `hotset auto --model
 model.gguf --trace own.hst --dir /mnt/nvme/hotset`, which sizes the budget
 from the memory available and prints a `hotset-speculate` command that
 drafts tokens from n-grams of the context (and from the model's MTP block
-when it has one). The [quick
+when it has one) and a `hotset-server` command that serves the model over
+llama.cpp's OpenAI-compatible HTTP API. The [quick
 start](https://hajjar-software.github.io/hotset/quickstart.html) explains each
 step and how to choose a budget.
 
@@ -147,7 +149,8 @@ details.
 | [`crates/pack`](https://github.com/Hajjar-Software/hotset/tree/main/crates/pack) | expert pack writer and verifier |
 | [`crates/runtime`](https://github.com/Hajjar-Software/hotset/tree/main/crates/runtime) | slots, reads, read-ahead |
 | [`crates/capi`](https://github.com/Hajjar-Software/hotset/tree/main/crates/capi) | C API |
-| [`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp) | llama.cpp glue and `hotset-generate` |
+| [`crates/synth`](https://github.com/Hajjar-Software/hotset/tree/main/crates/synth) | tiny synthetic MoE models for tests |
+| [`integrations/llama.cpp`](https://github.com/Hajjar-Software/hotset/tree/main/integrations/llama.cpp) | llama.cpp glue, `hotset-generate`, `hotset-speculate` and `hotset-server` |
 | [`bindings/python`](https://github.com/Hajjar-Software/hotset/tree/main/bindings/python) | Python package |
 | [`examples/candle`](https://github.com/Hajjar-Software/hotset/tree/main/examples/candle) | the runtime in a candle-based Qwen3-MoE decoder |
 | [`book`](https://github.com/Hajjar-Software/hotset/tree/main/book) | the documentation site |
@@ -157,9 +160,14 @@ details.
 Version 0.5: every component works end to end and is measured on six
 models, gpt-oss-20b, Qwen3-30B-A3B, Qwen4-35B-A3B, DeepSeek-V2-Lite,
 OLMoE-1B-7B and Mixtral 8x7B, on one machine. Formats and APIs may
-still change before 1.0. The llama.cpp integration is experimental; its GPU
-path is CUDA only and was slower than the CPU path on the GPU measured.
-See [Limitations](https://hajjar-software.github.io/hotset/faq.html).
+still change before 1.0. The llama.cpp integration is experimental. On a
+GPU, `hotset-speculate` and `hotset-server` put the dense layers on it with
+llama.cpp's `--fit` and keep the experts in host memory; on the 4 GiB GPU
+measured this decoded faster than the CPU path. `hotset-generate --gpu`,
+which keeps the slots on the GPU, was slower than the CPU path there. GPU
+runs have been measured with CUDA only. See
+[Benchmarks](https://hajjar-software.github.io/hotset/benchmarks.html#gpu)
+and [Limitations](https://hajjar-software.github.io/hotset/faq.html).
 
 ## Building from source
 
