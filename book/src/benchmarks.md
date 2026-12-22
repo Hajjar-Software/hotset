@@ -16,7 +16,7 @@ it.
 | Disk | consumer NVMe SSD |
 | OS | Windows (native runs); a Linux container with cgroup v2 under Docker (memory-limit runs) |
 | llama.cpp | `d8123504` (b12992 for Qwen4-35B-A3B), built the same way for stock and hotset runs |
-| Models | `gpt-oss-20b-MXFP4.gguf` from ggml-org/gpt-oss-20b-GGUF (commit 41e8a94d), 12.1 GB; Qwen3-30B-A3B Q4_K_M, 18.6 GB (48 blocks of 128 experts, top-8); OLMoE-1B-7B-0125-Instruct Q4_K_M from allenai/OLMoE-1B-7B-0125-Instruct-GGUF, 4.2 GB (16 blocks of 64 experts, top-8); DeepSeek-V2-Lite-Chat Q4_K_M from mradermacher/DeepSeek-V2-Lite-Chat-GGUF, 10.4 GB (26 MoE blocks of 64 experts, top-6); Mixtral-8x7B-Instruct-v0.1 Q4_K_M from mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF, 28.4 GB (32 blocks of 8 experts, top-2); Qwen4-35B-A3B UD-Q4_K_M, 35 GB, and Qwen4-35B-A3B-Uncensored Q4_K_M from OpenUncensored, 36.0 GB (see their sections) |
+| Models | `gpt-oss-20b-MXFP4.gguf` from ggml-org/gpt-oss-20b-GGUF (commit 41e8a94d), 12.1 GB; Qwen3-30B-A3B Q4_K_M, 18.6 GB (48 blocks of 128 experts, top-8); OLMoE-1B-7B-0125-Instruct Q4_K_M from allenai/OLMoE-1B-7B-0125-Instruct-GGUF, 4.2 GB (16 blocks of 64 experts, top-8); DeepSeek-V2-Lite-Chat Q4_K_M from mradermacher/DeepSeek-V2-Lite-Chat-GGUF, 10.4 GB (26 MoE blocks of 64 experts, top-6); Mixtral-8x7B-Instruct-v0.1 Q4_K_M from mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF, 28.4 GB (32 blocks of 8 experts, top-2); Qwen4-35B-A3B UD-Q4_K_M, 35 GB, and a third-party Q4_K_M derivative of Qwen4-35B-A3B, 36.0 GB (see their sections) |
 
 Plans were made from traces captured with `hotset capture` (36 prompts in
 6 domains, 128 tokens each) and split with `hotset split --every 5`. The
@@ -342,8 +342,8 @@ kernels round differently.
 
 `hotset-speculate` with a CUDA build of llama.cpp b12992, native Windows,
 driver 610.88, CUDA 13.5, hotset 0.4.0 plus the `--fit` changes listed as
-unreleased in the changelog, Qwen4-35B-A3B-Uncensored Q4_K_M from
-OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF (36.0 GB, no MTP block):
+unreleased in the changelog, a third-party Q4_K_M derivative of
+Qwen4-35B-A3B (36.0 GB, no MTP block):
 `-c 4096 -t 16 -n 128 --temp 0 --spec-type ngram-mod`, prompt "Explain how
 a hash map works.", which drafts nothing. The 16G plan is `hotset auto
 --memory 16G` on traces of 24 prompts; its pack is on the NVMe SSD.
