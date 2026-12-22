@@ -20,6 +20,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the recurrent blocks of a hybrid model. Code that builds a
   `ModelLayout` with a struct literal must set it, so the next release is
   0.5.0.
+- `Pack::check`: refuses a model unless the pack was written from it with
+  one layer per MoE block of its layout. `hotset verify-pack`, the
+  runtime's `open_model` and `footprint` (so the C API) and `hotset auto`
+  share it; the runtime now refuses a pack written before 0.4.0 for a model
+  with MTP blocks when it opens, naming the MoE blocks that differ.
 
 ### Changed
 

@@ -431,6 +431,20 @@ fn footprint_counts_the_slots_and_staging_open_model_commits() {
 }
 
 #[test]
+fn open_model_and_footprint_refuse_a_pack_with_other_moe_blocks() {
+    // A pack written before an MTP block was left out of the MoE layers
+    // holds one layer more than the model's layout, even with matching slots.
+    let mut model = ModelLayout::open(&pack().with_file_name("m.gguf")).unwrap();
+    model.moe_layers.pop();
+    let slots = [1, 1, 1];
+    let opened = Runtime::open_model(&model, pack(), Policy::Lru, &slots, Backend::Threads, 1);
+    let err = opened.err().expect("opened");
+    assert!(err.to_string().contains("MoE blocks"), "{err}");
+    let err = footprint(&model, pack(), &slots).unwrap_err();
+    assert!(err.to_string().contains("MoE blocks"), "{err}");
+}
+
+#[test]
 fn auto_sizes_staging_and_slots_as_open_model_commits_them() {
     let model = ModelLayout::open(&pack().with_file_name("m.gguf")).unwrap();
     let (_, staging) = footprint(&model, pack(), &[0, 0, 0]).unwrap();

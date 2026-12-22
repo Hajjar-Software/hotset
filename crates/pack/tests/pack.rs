@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use hotset_model::PartKind;
+use hotset_model::{ModelLayout, PartKind};
 use hotset_pack::{ALIGNMENT, Error, Pack, verify, write};
 use hotset_synth::{Moe, TensorType, expected_byte};
 
@@ -139,6 +139,32 @@ fn verify_refuses_a_pack_of_another_model() {
         verify(&other, &out),
         Err(Error::Fingerprint { .. })
     ));
+}
+
+#[test]
+fn check_refuses_another_model_and_a_layout_with_other_moe_blocks() {
+    let dir = scratch_dir("check");
+    let moe = Moe {
+        blocks: 3,
+        ..Moe::default()
+    };
+    let path = model(&dir, &moe);
+    let out = dir.join("m.hspack");
+    write(&path, &out, ALIGNMENT).unwrap();
+    let pack = Pack::open(&out).unwrap();
+    let mut layout = ModelLayout::open(&path).unwrap();
+    pack.check(&layout).unwrap();
+
+    let other = ModelLayout::from_bytes(&[&Moe::default().gguf().to_bytes()]).unwrap();
+    assert!(matches!(pack.check(&other), Err(Error::Fingerprint { .. })));
+    // A pack written before an MTP block was left out of the MoE layers
+    // holds one layer more than the layout of the same model.
+    layout.moe_layers.pop();
+    let err = pack.check(&layout).unwrap_err();
+    assert!(
+        matches!(err, Error::Malformed(_)) && err.to_string().contains("MoE blocks [0, 1, 2]"),
+        "{err}"
+    );
 }
 
 #[test]

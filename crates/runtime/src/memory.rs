@@ -72,12 +72,13 @@ fn unit(expert_bytes: u64, alignment: usize) -> u64 {
     Region::unit_bytes(stride(expert_bytes, alignment)) as u64
 }
 
-/// The pack at `path`, refused when it was written for another model.
+/// The pack at `path`, refused unless [`Pack::check`] accepts `model`.
 pub(crate) fn open_pack(model: &ModelLayout, path: &Path) -> Result<Pack, Error> {
     let pack = Pack::open(path)?;
-    if pack.fingerprint != model.fingerprint {
-        return Err(Error::OtherModel(path.to_owned()));
-    }
+    pack.check(model).map_err(|e| match e {
+        hotset_pack::Error::Fingerprint { .. } => Error::OtherModel(path.to_owned()),
+        e => e.into(),
+    })?;
     Ok(pack)
 }
 

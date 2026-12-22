@@ -126,9 +126,7 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     let pack = pack_path(args.model, dir);
     // A pack of another model under the same file name would fail at open,
     // and one written before 0.4.0 packs a model's MTP block as a MoE layer.
-    if hotset_pack::Pack::open(&pack).is_ok_and(|p| {
-        p.fingerprint == layout.fingerprint && p.layers.len() == layout.moe_layers.len()
-    }) {
+    if hotset_pack::Pack::open(&pack).is_ok_and(|p| p.check(&layout).is_ok()) {
         println!("using {}", pack.display());
     } else {
         pack::write(args.model, &pack, hotset_pack::ALIGNMENT, true)?;

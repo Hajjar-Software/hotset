@@ -21,19 +21,7 @@ pub fn verify(model: &Path, pack: &Path) -> Result<Verified, Error> {
     let maps = map_model(model)?;
     let bytes = map_pack(pack)?;
     let index = Pack::parse(&bytes)?;
-    if index.fingerprint != layout.fingerprint {
-        return Err(Error::Fingerprint {
-            pack: index.fingerprint,
-            model: layout.fingerprint,
-        });
-    }
-    let blocks: Vec<u32> = index.layers.iter().map(|l| l.block).collect();
-    let model_blocks: Vec<u32> = layout.moe_layers.iter().map(|l| l.block).collect();
-    if blocks != model_blocks {
-        return Err(Error::Malformed(format!(
-            "the pack holds MoE blocks {blocks:?}, the model {model_blocks:?}"
-        )));
-    }
+    index.check(&layout)?;
 
     let mut done = Verified {
         blocks: 0,

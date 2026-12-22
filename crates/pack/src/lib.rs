@@ -33,7 +33,7 @@ mod write;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use hotset_model::{Fingerprint, GgmlType, PartKind};
+use hotset_model::{Fingerprint, GgmlType, ModelLayout, PartKind};
 
 pub use verify::{Verified, verify};
 pub use write::write;
@@ -106,6 +106,26 @@ impl Pack {
     /// that every block lies aligned, in bounds and without overlap.
     pub fn parse(file: &[u8]) -> Result<Self, Error> {
         format::parse(file)
+    }
+
+    /// Refuses `model` unless the pack was written from it with one layer per
+    /// MoE block of its layout, so a pack that predates a layout change, such
+    /// as one holding an MTP block as a MoE layer, is rewritten.
+    pub fn check(&self, model: &ModelLayout) -> Result<(), Error> {
+        if self.fingerprint != model.fingerprint {
+            return Err(Error::Fingerprint {
+                pack: self.fingerprint,
+                model: model.fingerprint,
+            });
+        }
+        let blocks: Vec<u32> = self.layers.iter().map(|l| l.block).collect();
+        let model_blocks: Vec<u32> = model.moe_layers.iter().map(|l| l.block).collect();
+        if blocks != model_blocks {
+            return Err(Error::Malformed(format!(
+                "the pack holds MoE blocks {blocks:?}, the model {model_blocks:?}"
+            )));
+        }
+        Ok(())
     }
 }
 
