@@ -662,6 +662,71 @@ cores = 1
 }
 
 #[test]
+fn auto_without_a_trace_plans_for_uniform_routing_and_writes_its_commands() {
+    let (dir, model, _) = fixture("auto-uniform");
+    let out = dir.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(
+        out.join("hw.toml"),
+        "[[tier]]\nname = \"ram\"\ncapacity_bytes = 10000000\nread_gbps = 10.0\nsource = \"user\"\n\n\
+         [[tier]]\nname = \"ssd\"\ncapacity_bytes = 10000000\nread_gbps = 1.0\nlatency_us = 50.0\nsource = \"user\"\n\n\
+         [system]\nunified_memory = false\ncpu_isa = []\ncores = 1\n",
+    )
+    .unwrap();
+    let bank = 8 * ModelLayout::open(&model).unwrap().moe_layers[0].expert_bytes();
+    let budget = (bank / 2).to_string();
+    let auto = |extra: &[&OsStr]| {
+        let mut args: Vec<&OsStr> = vec![
+            "auto".as_ref(),
+            "--model".as_ref(),
+            model.as_os_str(),
+            "--dir".as_ref(),
+            out.as_os_str(),
+        ];
+        args.extend_from_slice(extra);
+        let report = ok(&hotset(&args));
+        let outcome: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(out.join("auto.json")).unwrap()).unwrap();
+        (report, outcome)
+    };
+    let words = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let (report, outcome) = auto(&["--budget".as_ref(), budget.as_ref()]);
+    assert!(
+        report.contains("no --trace: planning for uniform routing"),
+        "{report}"
+    );
+    assert!(out.join("uniform.hst").exists());
+    assert_eq!(outcome["uniform"], true, "{outcome}");
+    let plan = outcome["plan"].as_str().unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(plan).unwrap()).unwrap();
+    assert_eq!(saved["budget"].as_u64().unwrap().to_string(), budget);
+    assert!(outcome["predicted_tokens_per_second"].as_f64().unwrap() > 0.0);
+    let serve = words(&outcome["serve"]);
+    assert_eq!(serve[0], "hotset-server");
+    assert_eq!(serve.join(" "), line(&report, "serve: ")["serve: ".len()..]);
+    assert!(
+        serve.windows(2).any(|w| w[0] == "--plan" && w[1] == plan),
+        "{serve:?}"
+    );
+    assert_eq!(words(&outcome["run"])[0], "hotset-speculate");
+
+    // A model that fits needs neither a trace nor a plan.
+    let (_, outcome) = auto(&["--memory".as_ref(), "1000G".as_ref()]);
+    assert!(outcome["plan"].is_null(), "{outcome}");
+    assert_eq!(outcome["uniform"], false);
+    assert!(!words(&outcome["serve"]).contains(&"--pack".to_owned()));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn plan_writes_a_plan_that_exports_to_llama_cpp_arguments() {
     let (dir, model, _) = fixture("plan");
     ok(&import_jsonl(&dir, &model));

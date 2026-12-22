@@ -6,7 +6,9 @@ needs `hotset` built with the `capture` feature, `hotset-generate` and
 `hotset-speculate`; see
 [Installation](installation.md).
 
-Steps 2 to 4 also run as one command once you have a trace:
+Steps 2 to 4 also run as one command once you have a trace (without
+`--trace`, `auto` plans for uniform routing, which runs at once but hits
+less than a plan from your prompts):
 
 ```sh
 hotset auto --model model.gguf --trace own.hst --dir /mnt/nvme/hotset
@@ -31,8 +33,9 @@ nothing and prints the command without hotset's options: a model that
 fits needs no placement, only the drafts. Pass `--memory 6G` to plan for a container limit or another machine, or
 `--budget` to choose the budget yourself. It writes `hw.toml`,
 `train.hst`, `holdout.hst`, `plans/gen0.json`, `plans/gen1.json` (when
-evolving improves the plan) and the pack into `--dir`, and a later run
-reuses the profile and a pack of the same model. The steps below show what
+evolving improves the plan), the pack and `auto.json` (the printed
+commands as argument lists, the plan and its predicted speed) into
+`--dir`, and a later run reuses the profile and a pack of the same model. The steps below show what
 it does.
 
 ## 1. Record how the model routes

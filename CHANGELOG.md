@@ -25,6 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runtime's `open_model` and `footprint` (so the C API) and `hotset auto`
   share it; the runtime now refuses a pack written before 0.4.0 for a model
   with MTP blocks when it opens, naming the MoE blocks that differ.
+- `hotset auto` without `--trace` plans for uniform routing, so a model
+  runs before any trace of it exists; a trace of real prompts plans
+  better. It also writes `auto.json` with the printed commands as
+  argument lists, the plan and its predicted speed, for tools that start
+  them.
 
 ### Changed
 

@@ -4,6 +4,8 @@ use anyhow::{Context as _, anyhow, bail};
 use hotset_model::ModelLayout;
 use hotset_runtime::{reserve, slot_budget, staging_bytes};
 use hotset_sim::Semantics;
+use hotset_trace::{Meta, Phase, Provenance, Sequence, Tokens, Trace, hst};
+use serde::Serialize;
 
 use crate::inspect::bytes;
 use crate::plan::{self, PlannerArg};
@@ -11,12 +13,26 @@ use crate::{hw, pack, trace};
 
 pub struct Args<'a> {
     pub model: &'a Path,
-    pub trace: &'a Path,
+    pub trace: Option<&'a Path>,
     pub every: u32,
     pub dir: &'a Path,
     pub budget: Option<u64>,
     pub memory: Option<u64>,
     pub context: u64,
+}
+
+/// What `auto` decided, written to `auto.json` in its directory for tools
+/// that start the commands: each command is its program and arguments.
+#[derive(Serialize)]
+struct Outcome<'a> {
+    run: &'a [String],
+    serve: &'a [String],
+    /// The plan, absent when the model fits without one.
+    plan: Option<&'a Path>,
+    /// True when the plan was made for uniform routing, without a trace.
+    uniform: bool,
+    /// Decode speed the plan predicts on the held-out sequences.
+    predicted_tokens_per_second: Option<f64>,
 }
 
 /// Probes, plans and packs for `model` in `dir`, reusing a profile and a
@@ -26,10 +42,16 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     let layout = ModelLayout::open(args.model)
         .with_context(|| format!("reading {}", args.model.display()))?;
     // Before the probe and before the split overwrites the last run's files.
-    let recorded = hotset_trace::hst::read(args.trace)?;
-    recorded
-        .check_model(&layout)
-        .map_err(|e| anyhow!("{}: {e}", args.trace.display()))?;
+    let recorded = match args.trace {
+        Some(path) => {
+            let trace = hst::read(path)?;
+            trace
+                .check_model(&layout)
+                .map_err(|e| anyhow!("{}: {e}", path.display()))?;
+            Some((trace, path.to_path_buf()))
+        }
+        None => None,
+    };
     // The printed command drafts with the MTP blocks, so they stay resident.
     let mtp = !layout.mtp_blocks.is_empty();
     if mtp {
@@ -61,12 +83,16 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
                     bytes(model),
                     bytes(usable)
                 );
-                println!("run: {}", run_command(args, mtp));
-                println!(
-                    "serve: {}",
-                    serve_command(args, mtp, recurrent, usable - needed)
-                );
-                return Ok(());
+                let outcome = Outcome {
+                    run: &run_command(args, mtp),
+                    serve: &serve_command(args, mtp, recurrent, usable - needed),
+                    plan: None,
+                    uniform: false,
+                    predicted_tokens_per_second: None,
+                };
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("creating {}", dir.display()))?;
+                return report(dir, &outcome);
             }
             budget(
                 &layout,
@@ -89,7 +115,20 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
         hw::probe(dir, &hw, 1 << 30)?;
     }
     let (train, holdout) = (dir.join("train.hst"), dir.join("holdout.hst"));
-    trace::split_read(&recorded, args.trace, args.every, &train, &holdout)?;
+    let uniform = recorded.is_none();
+    let (recorded, path) = match recorded {
+        Some(r) => r,
+        None => {
+            let path = dir.join("uniform.hst");
+            let trace = uniform_trace(&layout);
+            hst::write(&path, &trace)?;
+            println!(
+                "no --trace: planning for uniform routing; a trace of your prompts plans better"
+            );
+            (trace, path)
+        }
+    };
+    trace::split_read(&recorded, &path, args.every, &train, &holdout)?;
 
     let (gen0, gen1) = (plans.join("gen0.json"), plans.join("gen1.json"));
     // A gen1 left from an earlier run would outlive a plan it no longer
@@ -131,29 +170,120 @@ pub fn run(args: &Args<'_>) -> anyhow::Result<()> {
     } else {
         pack::write(args.model, &pack, hotset_pack::ALIGNMENT, true)?;
     }
-    let placement = format!(
-        "--pack {} --plan {} --hw {}",
-        pack.display(),
-        plan.display(),
-        hw.display()
-    );
-    println!("run: {} {placement}", run_command(args, mtp));
+    let placement = [
+        "--pack".into(),
+        pack.display().to_string(),
+        "--plan".into(),
+        plan.display().to_string(),
+        "--hw".into(),
+        hw.display().to_string(),
+    ];
+    let fitness = hotset_plan::Plan::read(&plan)?.fitness;
+    let mut run = run_command(args, mtp);
+    run.extend_from_slice(&placement);
     // The budget took what memory there was.
-    println!(
-        "serve: {} {placement}",
-        serve_command(args, mtp, recurrent, 0)
+    let mut serve = serve_command(args, mtp, recurrent, 0);
+    serve.extend_from_slice(&placement);
+    report(
+        dir,
+        &Outcome {
+            run: &run,
+            serve: &serve,
+            plan: Some(&plan),
+            uniform,
+            predicted_tokens_per_second: Some(
+                fitness.holdout.unwrap_or(fitness.train).tokens_per_second,
+            ),
+        },
+    )
+}
+
+/// Prints the commands of `outcome` and writes it to `auto.json` in `dir`.
+fn report(dir: &Path, outcome: &Outcome<'_>) -> anyhow::Result<()> {
+    println!("run: {}", line(outcome.run));
+    println!("serve: {}", line(outcome.serve));
+    let file = dir.join("auto.json");
+    let json = serde_json::to_string_pretty(outcome)?;
+    std::fs::write(&file, json + "\n").with_context(|| format!("writing {}", file.display()))
+}
+
+/// `command` as one shell line, arguments with spaces quoted.
+fn line(command: &[String]) -> String {
+    let words: Vec<String> = command
+        .iter()
+        .map(|a| {
+            if a.contains(' ') {
+                format!("\"{a}\"")
+            } else {
+                a.clone()
+            }
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// Sequences and decode tokens of the trace `auto` plans on without one.
+const UNIFORM_SEQUENCES: u32 = 10;
+const UNIFORM_TOKENS: u32 = 128;
+
+/// Decode tokens that each select `top_k` distinct experts of every MoE
+/// layer of `layout` at random, the same for every run: with no reuse to
+/// learn from, the plan spreads the budget over the layers as a cache.
+fn uniform_trace(layout: &ModelLayout) -> Trace {
+    let mut meta = Meta::for_model(
+        layout,
+        Provenance::Runtime,
+        "hotset auto: uniform routing, no trace given".into(),
     );
-    Ok(())
+    meta.sequences = vec![Sequence::default(); UNIFORM_SEQUENCES as usize];
+    let mut tokens = Tokens::new(layout.moe_layers.len());
+    // xorshift64: deterministic, and the plan needs no better randomness.
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: u32| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        // n is at most 65536, so the value fits u16 after the modulo.
+        u16::try_from(state % u64::from(n)).unwrap_or(0)
+    };
+    let mut ubatch = 0;
+    for seq in 0..UNIFORM_SEQUENCES {
+        for pos in 0..UNIFORM_TOKENS {
+            let experts: Vec<Vec<u16>> = layout
+                .moe_layers
+                .iter()
+                .map(|l| {
+                    let mut ids = Vec::with_capacity(l.top_k as usize);
+                    while ids.len() < l.top_k as usize {
+                        let id = next(l.n_experts);
+                        if !ids.contains(&id) {
+                            ids.push(id);
+                        }
+                    }
+                    ids
+                })
+                .collect();
+            tokens.push(
+                seq,
+                pos,
+                Phase::Decode,
+                ubatch,
+                experts.iter().map(Vec::as_slice),
+            );
+            ubatch += 1;
+        }
+    }
+    Trace { meta, tokens }
 }
 
 /// The `hotset-speculate` command that runs `args.model` once, without
 /// hotset's options.
-fn run_command(args: &Args<'_>, mtp: bool) -> String {
-    format!(
-        "hotset-speculate {} -p \"Your prompt\" --temp 0 {}",
-        model_options(args),
-        draft_options(mtp)
-    )
+fn run_command(args: &Args<'_>, mtp: bool) -> Vec<String> {
+    let mut command = vec!["hotset-speculate".to_owned()];
+    command.extend(model_options(args));
+    command.extend(["-p", "Your prompt", "--temp", "0"].map(String::from));
+    command.extend(draft_options(mtp).split(' ').map(String::from));
+    command
 }
 
 /// Context checkpoints the printed server keeps of a model with recurrent
@@ -167,27 +297,31 @@ const CHECKPOINTS: u64 = 4;
 /// options; its prompt cache defaults to 8 GiB of RAM outside any budget,
 /// so it gets the `cache` spare bytes. A model with `recurrent` state gets
 /// one slot with [`CHECKPOINTS`] checkpoints.
-fn serve_command(args: &Args<'_>, mtp: bool, recurrent: bool, cache: u64) -> String {
-    let slots = if recurrent {
-        format!(" -np 1 --ctx-checkpoints {CHECKPOINTS}")
-    } else {
-        String::new()
-    };
-    format!(
-        "hotset-server {}{slots} {} --cache-ram {}",
-        model_options(args),
-        draft_options(mtp),
-        cache >> 20
-    )
+fn serve_command(args: &Args<'_>, mtp: bool, recurrent: bool, cache: u64) -> Vec<String> {
+    let mut command = vec!["hotset-server".to_owned()];
+    command.extend(model_options(args));
+    if recurrent {
+        command.extend([
+            "-np".into(),
+            "1".into(),
+            "--ctx-checkpoints".into(),
+            CHECKPOINTS.to_string(),
+        ]);
+    }
+    command.extend(draft_options(mtp).split(' ').map(String::from));
+    command.extend(["--cache-ram".into(), (cache >> 20).to_string()]);
+    command
 }
 
-fn model_options(args: &Args<'_>) -> String {
-    format!(
-        "-m {} -c {} -t {}",
-        args.model.display(),
-        args.context,
-        crate::ggml_threads()
-    )
+fn model_options(args: &Args<'_>) -> [String; 6] {
+    [
+        "-m".into(),
+        args.model.display().to_string(),
+        "-c".into(),
+        args.context.to_string(),
+        "-t".into(),
+        crate::ggml_threads().to_string(),
+    ]
 }
 
 /// Drafts with n-grams of the context, and with the MTP blocks when `mtp`:
@@ -263,7 +397,7 @@ mod tests {
         let path = Path::new("m.gguf");
         Args {
             model: path,
-            trace: path,
+            trace: None,
             every: 5,
             dir: path,
             budget: None,
@@ -275,18 +409,18 @@ mod tests {
     #[test]
     fn run_command_drafts_with_ngrams_and_with_mtp_blocks_when_present() {
         let args = model_args();
-        let line = run_command(&args, true);
+        let run = line(&run_command(&args, true));
         assert!(
-            line.starts_with("hotset-speculate -m m.gguf -c 4096 "),
-            "{line}"
+            run.starts_with("hotset-speculate -m m.gguf -c 4096 "),
+            "{run}"
         );
         assert!(
-            line.ends_with(
-                "--temp 0 --fit-target 256 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1"
+            run.ends_with(
+                "-p \"Your prompt\" --temp 0 --fit-target 256 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 1"
             ),
-            "{line}"
+            "{run}"
         );
-        let plain = run_command(&args, false);
+        let plain = line(&run_command(&args, false));
         assert!(
             plain.ends_with("--temp 0 --fit-target 256 --spec-type ngram-mod"),
             "{plain}"
@@ -296,7 +430,7 @@ mod tests {
     #[test]
     fn serve_command_drafts_with_ngrams_and_gives_the_cache_whole_mib() {
         let args = model_args();
-        let serve = serve_command(&args, false, false, 3 << 20);
+        let serve = line(&serve_command(&args, false, false, 3 << 20));
         assert_eq!(
             serve,
             format!(
@@ -308,7 +442,7 @@ mod tests {
 
     #[test]
     fn serve_command_bounds_the_checkpoints_of_recurrent_models_to_one_slot() {
-        let serve = serve_command(&model_args(), true, true, 0);
+        let serve = line(&serve_command(&model_args(), true, true, 0));
         assert!(
             serve.contains(" -np 1 --ctx-checkpoints 4 --fit-target 256 "),
             "{serve}"

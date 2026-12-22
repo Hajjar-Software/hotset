@@ -32,9 +32,10 @@ enum Command {
         /// GGUF model; for split models, the `*-00001-of-*.gguf` file.
         #[arg(long)]
         model: PathBuf,
-        /// `.hst` routing trace of prompts like yours.
+        /// `.hst` routing trace of prompts like yours; without one, the
+        /// plan assumes uniform routing, which a trace of real prompts beats.
         #[arg(long)]
-        trace: PathBuf,
+        trace: Option<PathBuf>,
         /// Hold out every n-th sequence of each domain to check the plan.
         #[arg(long, default_value_t = 5)]
         every: u32,
@@ -397,7 +398,7 @@ fn main() -> ExitCode {
             context,
         } => auto::run(&auto::Args {
             model: &model,
-            trace: &trace,
+            trace: trace.as_deref(),
             every,
             dir: &dir,
             budget,
