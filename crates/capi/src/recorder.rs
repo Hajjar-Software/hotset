@@ -91,6 +91,12 @@ impl Recorder {
         } else {
             Phase::Prefill
         };
+        // Before the push, so a batch across the bound never grows the
+        // columns past it.
+        let len = self.tokens.len();
+        if len + rows >= 2 * KEEP {
+            self.drop_oldest((len + rows - KEEP).min(len));
+        }
         for t in 0..rows {
             self.tokens.push(
                 0,
@@ -105,9 +111,6 @@ impl Recorder {
             self.pos += 1;
         }
         self.ubatch += 1;
-        if self.tokens.len() >= 2 * KEEP {
-            self.drop_oldest(self.tokens.len() - KEEP);
-        }
     }
 
     /// Drops the `n` oldest tokens, a whole drained half at a time so each
