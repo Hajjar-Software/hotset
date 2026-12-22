@@ -59,6 +59,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   then failed; it now writes a new pack.
 - The budget the C API's memory warning suggests no longer counts slot
   padding, so a plan made with it fits when experts are not page-sized.
+- Configuring `integrations/llama.cpp` only looked for
+  `COMMON_SPECULATIVE_TYPE_DRAFT_MTP` in llama.cpp's `common.h`, which
+  older checkouts such as `d8123504` already have, so `hotset-speculate`
+  failed later in the build. Configure now compiles `speculate.cpp` and
+  `hotset_params.cpp` against the checkout, without linking, and stops
+  with the compiler's output in `speculative-api.log` of the build
+  directory.
 
 ### Security
 
