@@ -9,6 +9,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The llama.cpp release the prebuilt tools are built against: b12992.
+  LLAMA_CPP_BUILD: "12992"
+  LLAMA_CPP_COMMIT: a274a3948fa5c917d54a3f28fe8af74bca513688
 
 jobs:
   version:
@@ -121,6 +124,95 @@ jobs:
           name: binary-${{ matrix.target }}
           path: hotset-${{ matrix.target }}.*
 
+  # hotset-generate, hotset-speculate and hotset-server for the CPU. gcc
+  # builds them for Linux; clang-cl cross-compiles them for Windows through
+  # cargo-xwin, which fetches the MSVC CRT and Windows SDK on every run (a
+  # tag cannot restore another tag's cache). CMake is the runner image's
+  # and must be 3.21 or newer.
+  tools:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      XWIN_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 ninja-build
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - run: cargo install --locked cargo-xwin@0.25.0
+      - run: |
+          git init -q llama.cpp
+          git -C llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT"
+          git -C llama.cpp checkout -q FETCH_HEAD
+      # hotset-capi links in statically, so each tool is a single file. The
+      # build number sets the version the tools print and the prebuilt web
+      # chat of hotset-server. Without GGML_NATIVE the CPU code needs AVX2.
+      - name: Linux x86-64
+        run: |
+          cargo rustc --release --locked --color never -p hotset-capi --crate-type staticlib \
+            -- --print native-static-libs 2> capi.log || { cat capi.log; exit 1; }
+          cmake -S integrations/llama.cpp -B build-linux -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_CPP_DIR="$PWD/llama.cpp" -DHOTSET_CAPI="$PWD/target/release/libhotset_capi.a" \
+            -DCMAKE_CXX_STANDARD_LIBRARIES="$(sed -n 's/.*native-static-libs: //p' capi.log)" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
+            -DHOTSET_SERVER=ON -DLLAMA_BUILD_NUMBER="$LLAMA_CPP_BUILD" -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+          cmake --build build-linux -j 2 --target hotset-generate hotset-speculate hotset-server
+      # cargo-xwin's toolchain file empties CMAKE_CXX_STANDARD_LIBRARIES, so
+      # hotset-capi's system libraries and ggml's advapi32 go with the linker
+      # flags, where lld-link takes them in any order. clang 18 is older than
+      # the MSVC STL asks for.
+      - name: Windows x86-64
+        run: |
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" \
+            cargo xwin rustc --release --locked --color never -p hotset-capi --target x86_64-pc-windows-msvc --crate-type staticlib \
+            -- --print native-static-libs 2> capi.log || { cat capi.log; exit 1; }
+          eval "$(cargo xwin env --target x86_64-pc-windows-msvc)"
+          cmake -S integrations/llama.cpp -B build-windows -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE_x86_64_pc_windows_msvc" \
+            -DLLAMA_CPP_DIR="$PWD/llama.cpp" \
+            -DHOTSET_CAPI="$PWD/target/x86_64-pc-windows-msvc/release/hotset_capi.lib" \
+            -DCMAKE_EXE_LINKER_FLAGS="$(sed -n 's/.*native-static-libs: //p' capi.log) advapi32.lib" \
+            -DCMAKE_CXX_FLAGS=-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+            -DHOTSET_SERVER=ON -DLLAMA_BUILD_NUMBER="$LLAMA_CPP_BUILD" -DGGML_OPENMP=OFF
+          cmake --build build-windows -j 2 --target hotset-generate hotset-speculate hotset-server
+      # The tools start, and hotset auto plans a synthetic model for them.
+      - name: Smoke test
+        run: |
+          for tool in hotset-generate hotset-speculate hotset-server; do
+            # hotset-generate prints its usage and exits 2.
+            { "build-linux/$tool" --help 2>&1 || true; } | grep -q -- --pack
+          done
+          cargo run --release --locked -p hotset-synth --example python_fixture -- smoke
+          cargo run --release --locked -p hotset -- auto --model smoke/model.gguf --dir smoke \
+            --budget 64K | tee auto.txt
+          grep -q '^run: hotset-speculate .* --plan ' auto.txt
+      - run: |
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            name=hotset-llama-$target
+            mkdir -p "$name/licenses"
+            case $target in
+              *windows*) cp build-windows/hotset-*.exe "$name"/ ;;
+              *) cp build-linux/hotset-generate build-linux/hotset-speculate build-linux/hotset-server "$name"/ ;;
+            esac
+            cp README.md LICENSE-APACHE LICENSE-MIT "$name"/
+            cp llama.cpp/LICENSE "$name/licenses/LICENSE-llama.cpp"
+            cp llama.cpp/licenses/* "$name/licenses/"
+            find llama.cpp/vendor -name 'LICENSE*' | while read -r f; do
+              cp "$f" "$name/licenses/LICENSE-$(basename "$(dirname "$f")")"
+            done
+            case $target in
+              *windows*) cmake -E tar cf "$name.zip" --format=zip "$name" ;;
+              *) tar -czf "$name.tar.gz" "$name" ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-llama
+          path: hotset-llama-*.*
+
   pypi:
     needs: [wheels, sdist]
     runs-on: ubuntu-latest
@@ -142,7 +234,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   github:
-    needs: [crates, pypi, binaries]
+    needs: [crates, pypi, binaries, tools]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -161,14 +253,24 @@ jobs:
           tool: cargo-cyclonedx
       # One CycloneDX SBOM per archive, from the dependency graph of its
       # target. cargo-cyclonedx writes one next to every workspace member's
-      # manifest; the release takes the CLI's.
+      # manifest; the release takes the CLI's, or for the llama.cpp tools
+      # hotset-capi's with llama.cpp added.
       - run: |
           for archive in dist/hotset-*; do
-            target=${archive#dist/hotset-}
-            target=${target%.tar.gz}
-            target=${target%.zip}
-            cargo cyclonedx --format json --target "$target" --override-filename "hotset-$target.cdx"
-            mv "cli/hotset-$target.cdx.json" dist/
+            name=${archive#dist/}
+            name=${name%.tar.gz}
+            name=${name%.zip}
+            target=${name#hotset-}
+            target=${target#llama-}
+            cargo cyclonedx --format json --target "$target" --override-filename "$name.cdx"
+            case $name in
+              hotset-llama-*)
+                jq --arg commit "$LLAMA_CPP_COMMIT" --arg version "b$LLAMA_CPP_BUILD" \
+                  '.components += [{type: "library", name: "llama.cpp", version: $version,
+                    purl: "pkg:github/ggml-org/llama.cpp@\($commit)", licenses: [{expression: "MIT"}]}]' \
+                  "crates/capi/$name.cdx.json" > "dist/$name.cdx.json" ;;
+              *) mv "cli/$name.cdx.json" dist/ ;;
+            esac
           done
       - run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@v4
