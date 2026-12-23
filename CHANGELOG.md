@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Releases attach `SHA256SUMS`, a CycloneDX SBOM per binary archive and
   build provenance attestations; see
   [Installation](https://hajjar-software.github.io/hotset/installation.html#verifying-a-download).
+- Releases attach `hotset-generate`, `hotset-speculate` and `hotset-server`
+  prebuilt for the CPU on Linux and Windows (x86-64, AVX2), built against
+  llama.cpp b12992; see
+  [Installation](https://hajjar-software.github.io/hotset/installation.html#llamacpp-integration).
 
 ### Changed
 

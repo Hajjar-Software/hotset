@@ -37,9 +37,9 @@ Traces recorded by other tools can be imported without this feature; see
 ### Verifying a download
 
 Releases from 0.5.0 on also attach `SHA256SUMS`, a CycloneDX SBOM per
-archive (`hotset-<target>.cdx.json`) and build provenance attestations
-that tie each file to the release workflow run. In the download
-directory:
+archive (`hotset-<target>.cdx.json`, `hotset-llama-<target>.cdx.json`)
+and build provenance attestations that tie each file to the release
+workflow run. In the download directory:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
@@ -68,8 +68,16 @@ matching wheel, pip builds from source and needs a Rust toolchain. See
 `hotset-generate` runs a model through llama.cpp with experts served by
 hotset, `hotset-speculate` does the same with speculative decoding, and
 `hotset-server` serves it over llama-server's HTTP API.
-They build with CMake against a llama.cpp checkout (tested at b12992,
-commit `a274a39`) and the hotset C library:
+
+Releases from 0.5.0 on attach the three tools prebuilt for the CPU,
+built against llama.cpp b12992 with the hotset C library linked in:
+`hotset-llama-x86_64-unknown-linux-gnu.tar.gz` (glibc 2.38 or newer) and
+`hotset-llama-x86_64-pc-windows-msvc.zip`. They need a CPU with AVX2.
+The archives carry the licenses of llama.cpp and the code it bundles.
+
+For a GPU, another platform or another llama.cpp, build them with CMake
+against a llama.cpp checkout (tested at b12992, commit `a274a39`) and the
+hotset C library:
 
 ```sh
 git clone https://github.com/Hajjar-Software/hotset
