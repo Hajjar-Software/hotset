@@ -30,6 +30,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   better. It also writes `auto.json` with the printed commands as
   argument lists, the plan and its predicted speed, for tools that start
   them; a run removes the last one first, so a failed run leaves none.
+- Releases attach `SHA256SUMS`, a CycloneDX SBOM per binary archive and
+  build provenance attestations; see
+  [Installation](https://hajjar-software.github.io/hotset/installation.html#verifying-a-download).
 
 ### Changed
 
