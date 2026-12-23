@@ -108,7 +108,7 @@ pub fn ram_bytes() -> io::Result<u64> {
 
 /// Memory this process can still fill without the OS paging: available
 /// RAM, capped on Linux by the whole memory limit of the process's cgroup.
-/// Unsupported on other systems than Linux and Windows.
+/// Unsupported on other systems than Linux, macOS and Windows.
 // shortcut: under a cgroup the whole limit counts, what other processes in
 // it use is not subtracted; read memory.current if that misleads.
 pub fn usable_memory() -> io::Result<u64> {
@@ -117,14 +117,42 @@ pub fn usable_memory() -> io::Result<u64> {
         let available = meminfo("MemAvailable")?;
         Ok(cgroup_limit().map_or(available, |limit| limit.min(available)))
     }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("vm_stat").output()?;
+        vm_stat_available(&String::from_utf8_lossy(&out.stdout))
+            .ok_or_else(|| io::Error::other("vm_stat gave no page counts"))
+    }
     #[cfg(windows)]
     {
         memory_status().map(|s| s.ullAvailPhys)
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         Err(io::ErrorKind::Unsupported.into())
     }
+}
+
+/// Free and inactive pages in `vm_stat` output, in bytes: what macOS hands
+/// out without paging, counted as psutil counts available memory.
+#[cfg(any(target_os = "macos", test))]
+fn vm_stat_available(text: &str) -> Option<u64> {
+    let page: u64 = text
+        .split("page size of ")
+        .nth(1)?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let pages = |key: &str| -> Option<u64> {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key))?
+            .trim()
+            .trim_end_matches('.')
+            .parse()
+            .ok()
+    };
+    Some((pages("Pages free:")? + pages("Pages inactive:")?) * page)
 }
 
 /// The bytes of `key` in /proc/meminfo.
@@ -273,8 +301,20 @@ fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
     s.encode_wide().chain(Some(0)).collect()
 }
 
-#[cfg(all(test, any(windows, target_os = "linux")))]
+#[cfg(test)]
 mod tests {
+    #[test]
+    fn vm_stat_free_and_inactive_pages_count_as_available() {
+        let text = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
+                    Pages free:                               12000.\n\
+                    Pages active:                            400000.\n\
+                    Pages inactive:                           38000.\n\
+                    Pages speculative:                          900.\n";
+        assert_eq!(super::vm_stat_available(text), Some(50_000 * 16384));
+        assert_eq!(super::vm_stat_available("Pages free: 1."), None);
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[test]
     fn usable_memory_is_some_of_the_installed_ram() {
         let usable = super::usable_memory().unwrap();

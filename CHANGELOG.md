@@ -42,6 +42,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `hotset_hw::usable_memory` reports available memory on macOS too (free
+  and inactive pages from `vm_stat`), so `hotset auto` without `--budget`
+  no longer fails there with "unsupported".
 - The routing trace of a C library handle keeps only its newest 32768 to
   65535 tokens; it grew by every token routed, up to gigabytes a day in a
   server that runs without end. `hotset_trace_write` writes those.
