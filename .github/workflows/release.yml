@@ -146,17 +146,54 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: binary-*
-          path: binaries
+          path: dist
           merge-multiple: true
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx
+      # One CycloneDX SBOM per archive, from the dependency graph of its
+      # target. cargo-cyclonedx writes one next to every workspace member's
+      # manifest; the release takes the CLI's.
+      - run: |
+          for archive in dist/hotset-*; do
+            target=${archive#dist/hotset-}
+            target=${target%.tar.gz}
+            target=${target%.zip}
+            cargo cyclonedx --format json --target "$target" --override-filename "hotset-$target.cdx"
+            mv "cli/hotset-$target.cdx.json" dist/
+          done
+      - run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/SHA256SUMS
+      # Signs only when the secret is set; SHA256SUMS and the attestations
+      # verify a release without it.
+      - run: |
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "::notice::MINISIGN_KEY is not set, SHA256SUMS stays unsigned"
+            exit 0
+          fi
+          sudo apt-get update && sudo apt-get install -y minisign
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          (umask 077; printf '%s\n' "$MINISIGN_KEY" > "$d/key")
+          minisign -S -s "$d/key" -m dist/SHA256SUMS -t "hotset $GITHUB_REF_NAME" < /dev/null
+          minisign -R -s "$d/key" -p "$d/pub" < /dev/null
+          sed -n 2p "$d/pub" | sed 's/^/minisign public key: /' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
       # The release notes are this version's CHANGELOG section.
       - run: |
           awk -v v="${GITHUB_REF_NAME#v}" 'index($0, "## [" v "]") == 1 {f=1; next} /^## \[/ || /^\[.*\]: / {f=0} f' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md binaries/*
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}

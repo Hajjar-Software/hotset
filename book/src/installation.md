@@ -34,6 +34,25 @@ RUSTFLAGS="-C target-cpu=native" cargo install hotset --features capture
 Traces recorded by other tools can be imported without this feature; see
 [Recording routing traces](guide/traces.md).
 
+### Verifying a download
+
+Releases from 0.5.0 on also attach `SHA256SUMS`, a CycloneDX SBOM per
+archive (`hotset-<target>.cdx.json`) and build provenance attestations
+that tie each file to the release workflow run. In the download
+directory:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify hotset-x86_64-unknown-linux-musl.tar.gz --repo Hajjar-Software/hotset
+```
+
+If the release also has `SHA256SUMS.minisig`, check the checksums'
+signature with [minisign](https://jedisct1.github.io/minisign/):
+
+```sh
+minisign -Vm SHA256SUMS -P RWSK4PZkA62Xj8dP53E4CsXXxwyphX+8Yp+caAsvIKHrZyfNzgW+l2Pp
+```
+
 ## Python
 
 ```sh
